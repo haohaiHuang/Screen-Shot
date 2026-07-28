@@ -1,23 +1,33 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var catalog = WindowCatalog()
+    @State private var selection: WindowInfo?
+
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "scroll")
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
-            Text("Screen-Shot")
-                .font(.largeTitle.bold())
-            Text("macOS 长截屏工具")
-                .foregroundStyle(.secondary)
-            Button("选择窗口") {}
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .disabled(true)
-                .help("M2 里程碑可用")
+            WindowPickerView(catalog: catalog, selection: $selection)
+
+            HStack {
+                if let selection {
+                    Label("已选：\(selection.appName) — \(selection.title.isEmpty ? "（无标题）" : selection.title)",
+                          systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.tint)
+                        .lineLimit(1)
+                } else {
+                    Text("未选择窗口")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("开始截屏") {}
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .disabled(selection == nil)
+                    .help("M3/M4 里程碑可用")
+            }
         }
-        .padding(32)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .frame(minWidth: 420, minHeight: 280)
+        .padding(20)
+        .frame(minWidth: 640, minHeight: 480)
+        .task { await catalog.refresh() }
     }
 }

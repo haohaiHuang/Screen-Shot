@@ -42,3 +42,11 @@
   - CLI `screencapture` 无屏幕录制权限，无法为会话内验证抓窗口图（M8 权限引导的预演）
   - M3 起会触发系统「屏幕录制」授权弹窗，需用户点击允许
 - 建立版本管理：`CHANGELOG.md` + Git 仓库初始化（本次提交为首版本 v0.1.0）
+
+## 2026-07-28 — feat-003 M2 窗口枚举与选择完成（done，v0.2.0）
+
+- 新增 `Sources/ScreenShot/WindowPicker/WindowCatalog.swift`（枚举 + SCScreenshotManager 缩略图 + 权限错误提示）、`WindowPickerView.swift`（缩略图网格选择器）；重写 `ContentView.swift` 承载选择器
+- 用户真机验证：窗口枚举正常、缩略图正常、屏幕录制权限已授权
+- 用户反馈修正：选中态从硬编码 .blue/.green 改为系统强调色（.tint / accentColor 低透明玻璃着色），符合最新 macOS UI 规范
+- 环境事实：SwiftPM 二进制首次捕获触发了 TCC 授权弹窗，用户已允许
+- 下一步：feat-004 M3 单窗口静态截图并保存 PNG

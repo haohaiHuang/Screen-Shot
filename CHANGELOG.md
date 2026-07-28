@@ -5,6 +5,18 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.0] - 2026-07-28
+
+### 新增
+
+- M2 窗口枚举与选择：`WindowCatalog`（SCShareableContent 枚举可见窗口，过滤自身/小窗/非常规层）+ 缩略图选择器（SCScreenshotManager 逐窗口缩略图，LazyVGrid 卡片）
+- 屏幕录制权限缺失时的橙色警告与「打开屏幕录制设置」跳转按钮
+- 底部选中状态栏与「开始截屏」按钮占位（M3/M4 启用）
+
+### 修正
+
+- 选中态配色遵循 macOS 规范：硬编码 `.blue`/`.green` 改为系统强调色（`.tint` + `accentColor.opacity(0.2)` 玻璃着色）
+
 ## [0.1.0] - 2026-07-28
 
 ### 新增

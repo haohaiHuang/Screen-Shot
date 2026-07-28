@@ -21,8 +21,8 @@
       "name": "M2 窗口枚举与选择",
       "description": "SCShareableContent 枚举可见窗口，缩略图选择器 UI，可选中目标窗口",
       "dependencies": ["feat-002"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "swift build 通过；用户真机确认窗口枚举正常、可选中（屏幕录制权限已授权）；选中态按用户反馈修正为系统强调色（.tint / accentColor 低透明玻璃着色），符合 Liquid Glass 规范"
     },
     {
       "id": "feat-004",

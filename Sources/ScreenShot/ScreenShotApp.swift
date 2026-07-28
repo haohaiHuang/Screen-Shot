@@ -6,6 +6,6 @@ struct ScreenShotApp: App {
         WindowGroup {
             ContentView()
         }
-        .defaultSize(width: 480, height: 340)
+        .defaultSize(width: 720, height: 560)
     }
 }
