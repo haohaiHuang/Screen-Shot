@@ -4,7 +4,7 @@
 
 - Goal: macOS 任意窗口长截屏工具（规划见 `docs/PLAN.md` v0.3）
 - Current status: M1 骨架、M2 窗口选择器已完成并打 tag；M3 未开始
-- Branch / commit: `main` @ v0.2.0（`cd4ade8`）
+- Branch / commit: `main` @ `26107dd`（tag v0.2.0 指向 M2 功能点 `cd4ade8`）
 
 ## Completed This Session
 

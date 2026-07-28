@@ -36,11 +36,10 @@
 
 ## 2026-07-28 — 状态快照与版本管理建立
 
-- 当前状态：M1 完成，应用可运行；用户已亲眼确认 M1 窗口外观（`swift run` 实例在后台运行中，pid 见 /tmp/screenshot-run.log）
+- 当前状态：M1 完成，应用可运行；用户已亲眼确认 M1 窗口外观
 - 用户确认下一批需求顺序：M2（窗口选择）→ M3（单张截图）→ M4（拼接引擎）→ M6（实时预览）→ M7（导出）；M5（Ollama 增强）可跳过或最后做
 - 已知限制备忘：
   - CLI `screencapture` 无屏幕录制权限，无法为会话内验证抓窗口图（M8 权限引导的预演）
-  - M3 起会触发系统「屏幕录制」授权弹窗，需用户点击允许
 - 建立版本管理：`CHANGELOG.md` + Git 仓库初始化（本次提交为首版本 v0.1.0）
 
 ## 2026-07-28 — feat-003 M2 窗口枚举与选择完成（done，v0.2.0）
@@ -54,5 +53,5 @@
 ## 2026-07-28 — 今日收尾
 
 - 完成 session-handoff.md 交接文档；Git 停在 v0.2.0（cd4ade8），工作区干净，无运行中实例
-- 明日起点：feat-004 M3（详见 session-handoff.md「Recommended Next Step」）
+- 下次会话起点：feat-004 M3（详见 session-handoff.md「Recommended Next Step」）
 - 待办备忘：M4 前解决测试基架（装 Xcode 或无框架断言 runner）
