@@ -35,6 +35,7 @@ If baseline verification is failing, repair that first before adding new scope.
 
 - `feature_list.json` — Feature state tracker (source of truth)
 - `progress.md` — Session continuity log
+- `CHANGELOG.md` — 版本变更记录（Keep a Changelog 格式 + 语义化版本）
 - `init.sh` — Standard startup and verification path
 - `session-handoff.md` — Optional, for larger sessions
 
@@ -53,9 +54,10 @@ Before ending a session:
 
 1. Update `progress.md` with current state
 2. Update `feature_list.json` with new feature status
-3. Record any unresolved risks or blockers
-4. Commit with descriptive message once work is in safe state
-5. Leave repo clean enough for next session to run `./init.sh` immediately
+3. 完成里程碑时在 `CHANGELOG.md` 追加版本条目，并打对应 git tag
+4. Record any unresolved risks or blockers
+5. Commit with descriptive message once work is in safe state（使用中文提交信息）
+6. Leave repo clean enough for next session to run `./init.sh` immediately
 
 ## Verification Commands
 
