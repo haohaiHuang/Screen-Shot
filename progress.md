@@ -50,3 +50,9 @@
 - 用户反馈修正：选中态从硬编码 .blue/.green 改为系统强调色（.tint / accentColor 低透明玻璃着色），符合最新 macOS UI 规范
 - 环境事实：SwiftPM 二进制首次捕获触发了 TCC 授权弹窗，用户已允许
 - 下一步：feat-004 M3 单窗口静态截图并保存 PNG
+
+## 2026-07-28 — 今日收尾
+
+- 完成 session-handoff.md 交接文档；Git 停在 v0.2.0（cd4ade8），工作区干净，无运行中实例
+- 明日起点：feat-004 M3（详见 session-handoff.md「Recommended Next Step」）
+- 待办备忘：M4 前解决测试基架（装 Xcode 或无框架断言 runner）
