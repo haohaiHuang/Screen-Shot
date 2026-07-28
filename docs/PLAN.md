@@ -1,0 +1,114 @@
+# Screen-Shot 项目规划
+
+> macOS 任意应用窗口长截屏（滚动截屏）工具
+> 版本：v0.3 规划稿 · 2026-07-28（Vision 主引擎 + Ollama 可选增强，经用户确认）
+
+## 1. 产品定义
+
+一款 macOS 桌面应用（普通窗口形态），能对**任意应用的可滚动窗口**进行长截屏：
+用户选定目标窗口后，应用捕获滚动过程中的连续画面，智能拼接为一张完整长图，支持保存与复制。
+
+### 核心用户流程
+
+1. 打开应用 → 窗口选择器列出当前所有可见窗口
+2. 用户点击目标窗口 → 进入捕获会话
+3. 应用开始捕获帧流，用户滚动目标窗口（MVP 为手动滚动；自动滚动后续加入）
+4. 拼接引擎实时对齐、去重、拼接，并显示长图预览
+5. 用户点击结束 → 导出 PNG / 复制到剪贴板
+
+### 非目标（v1 不做）
+
+- 网页整页截图（WebView 注入路线）
+- 区域自由框选长截屏
+- 标注、编辑、OCR
+- 自动滚动的全场景适配（仅做基础版）
+
+## 2. 技术选型
+
+| 项 | 决策 | 理由 |
+|---|---|---|
+| 语言/UI | Swift 6 + SwiftUI | 原生性能与系统 API 完整性 |
+| UI 风格 | **Liquid Glass（macOS 26 最新设计语言）** | 玻璃质感材质、`glassEffect` 系列 API、圆角与光影新规范 |
+| 最低系统 | **macOS 26 (Tahoe)** | Liquid Glass API 仅在此版本可用；目标用户即本机（26.6） |
+| 屏幕捕获 | **ScreenCaptureKit** | 官方现代 API，支持单窗口捕获、帧流、排除自身窗口 |
+| 拼接主引擎 | **Vision**（`VNTranslationalImageRegistrationRequest`） | 像素级几何测量是它的设计场景：亚像素精度、毫秒级、确定性、零外部依赖 |
+| 语义增强（可选） | **本地 Ollama 视觉模型** | 仅做语义层校验（重复纹理歧义、到底检测），用户可开关，缺席时静默降级 |
+| 滚动注入 | CGEvent（辅助功能权限，后续里程碑） | 自动滚动模式的通用手段 |
+| 构建 | **SwiftPM**（开发期）→ .app 打包脚本（发布期） | 本机无完整 Xcode；SwiftPM + CLT 即可 `swift build/run/test` |
+
+### 拼接架构：Vision 主引擎 + Ollama 可选增强
+
+拼接的本质是「相邻两帧垂直位移多少像素」的**精确几何测量**问题，专用算法优于通用模型：
+
+- **VisionStitcher（主引擎，始终可用）**：Vision 平移配准计算相邻帧 dy，亚像素级精度，
+  毫秒级逐帧实时，输出自带置信度。系统框架必然存在，无降级路径。
+- **OllamaAssistant（可选增强，默认关闭）**：探测 `http://localhost:11434` 有视觉模型
+  （如 qwen2.5vl）时可在设置中开启。只在 Vision 置信度低或疑似到底时介入，
+  做语义校验（重复纹理是否误匹配、内容是否已到底），输出建议供主引擎参考；
+  **精确裁切像素永远以 Vision 的 dy 为准**。
+- 两者实现同一 `StitchingStrategy` 协议，Ollama 缺席时静默降级，不影响核心功能。
+
+设计依据（v0.2 → v0.3 的决策修正）：VLM 的 dy 是估算式输出，误差可达数十像素且
+逐帧秒级延迟，而拼接错几像素就有可见横纹；Vision 配准是专用算法，同输入同输出、
+可单元测试。AI 的价值在语义歧义兜底，不在像素测量。
+
+### 关键权限
+
+- **屏幕录制**（Screen Recording，TCC）：ScreenCaptureKit 必需。开发期对 SwiftPM 二进制逐次授权，发布期 .app + Info.plist `NSScreenCaptureUsageDescription`。
+- **辅助功能**（Accessibility）：仅自动滚动（CGEvent）需要，MVP 暂缓。
+- Ollama 仅访问 `localhost`，无需网络权限声明。
+
+## 3. 架构
+
+```
+ScreenShot (SwiftPM package)
+├── App/               # SwiftUI 入口、窗口管理、权限引导（Liquid Glass 风格）
+├── WindowPicker/      # SCShareableContent 窗口枚举、缩略图选择器
+├── CaptureEngine/     # SCStream 帧流捕获（锁定目标窗口）
+├── Stitching/         # StitchingStrategy 协议
+│   ├── VisionStitcher #   主引擎：Vision 平移配准（始终可用）
+│   └── OllamaAssistant#   可选增强：语义校验（设置中开启，缺席静默降级）
+├── OllamaClient/      # localhost:11434 HTTP 客户端、模型探测、图像对话
+├── ScrollControl/     # （后续）CGEvent 自动滚动
+└── Export/            # PNG 编码、保存面板、NSPasteboard 复制
+```
+
+### 拼接核心流程
+
+1. 帧流进入环形缓冲，相邻帧组成一对送入 VisionStitcher
+2. 引擎输出 `{dy, confidence, reachedEnd}`：dy ≤ 0 丢弃；有效则取新帧底部新增区域追加到长图
+3. confidence 低（动态内容、重复纹理）时：若 OllamaAssistant 已开启则请求语义校验，否则标记警告；不静默产出错图
+4. reachedEnd 为真时提示用户可结束捕获
+5. 全链路处理 Retina 缩放（point vs pixel）换算
+
+## 4. 里程碑（对应 feature_list.json）
+
+| 里程碑 | 内容 | 验收 |
+|---|---|---|
+| M1 骨架 | SwiftPM 工程，Liquid Glass 风格空白窗口可运行 | `swift build` 通过，`swift run` 起窗口 |
+| M2 窗口选择 | 枚举可见窗口，缩略图选择器 | 能看到并选中目标窗口 |
+| M3 单张截图 | 对选中窗口静态捕获并保存 PNG | 保存图与窗口内容一致（含 Retina） |
+| M4 VisionStitcher 主引擎 | SCStream 帧流 + Vision 配准拼接 | 合成滚动序列单测位移误差 < 2px |
+| M5 OllamaClient + OllamaAssistant | 服务探测、语义校验（低置信度/到底检测）、设置开关、静默降级 | 有无 Ollama 两种环境均通过集成测试 |
+| M6 拼接预览 | 手动滚动，实时拼接预览，增强状态可见 | 浏览器/文档窗口滚出正确长图 |
+| M7 导出 | 保存 PNG、复制剪贴板 | 导出文件可打开，剪贴板可粘贴 |
+| M8 打磨 | 权限引导、错误处理、状态机完善 | 无权限/异常场景均有明确提示 |
+
+后续候选（不在 v1）：自动滚动、快捷键触发、菜单栏模式、.app 打包与公证。
+
+## 5. 风险与对策
+
+| 风险 | 等级 | 对策 |
+|---|---|---|
+| 拼接在重复纹理/动态内容上出错 | 高 | Vision 置信度门槛 + 失败可见；合成序列单测先行；可选 Ollama 语义校验 |
+| TCC 权限在无签名二进制下体验差 | 中 | 权限引导页 + 一键跳转系统设置；发布期打包 .app 解决 |
+| 目标窗口被遮挡/最小化导致帧异常 | 中 | 捕获前检查窗口状态，SCStream 内容与窗口尺寸校验 |
+| 本机无 Ollama 视觉模型 | 低 | 增强默认关闭，核心功能不依赖；设置中提供安装指引 |
+| Liquid Glass API 在 macOS 26 上的兼容性变动 | 低 | 仅使用正式 API，编译期即可发现 |
+
+## 6. 验证约定
+
+- 每次会话开始运行 `./init.sh`（含 `swift build` / `swift test`）
+- 拼接正确性以合成图像序列的单元测试为主要证据，真机手动验证为辅
+- Ollama 增强的测试须覆盖「服务可达」与「服务不可达」两种路径（mock HTTP）
+- 完成功能必须更新 `feature_list.json` 的 evidence 字段

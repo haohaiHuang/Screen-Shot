@@ -1,0 +1,44 @@
+# Progress
+
+## 2026-07-28 — Harness 构建
+
+- 由 harness-creator 脚本生成基础 Harness，并按项目情况定制：
+  - `AGENTS.md`：补充 Project Context（macOS 长截屏工具，技术栈待定，当前为规划阶段）
+  - `init.sh`：macOS 平台 + 工具链检查（xcodebuild/swift 缺失时降级为 WARN 而非失败）
+  - `feature_list.json`：feat-001 设为「项目规划文档」，其余为占位项
+- 验证：`./init.sh` 通过（exit 0）
+- 环境发现：
+  - **完整 Xcode 未安装**（仅 Command Line Tools），Swift 6.3.3 可用 → 选型 SwiftPM 构建
+  - Ollama 服务运行中，但仅有 qwen2.5:14b / qwen2.5:7b（纯文本，无 vision 能力）→ OllamaStitcher 需要用户拉取视觉模型（如 qwen2.5vl），否则自动回退 Vision
+
+## 2026-07-28 — feat-001 规划完成（done）
+
+- 用户确认关键决策：任意应用窗口滚动截屏、Swift 原生、普通窗口形态、Ollama 优先 + Vision 回退、最新苹果 UI 风格（Liquid Glass）
+- 产出 `docs/PLAN.md` v0.2；`feature_list.json` 已替换为 feat-002~009（M1~M8 里程碑）
+- `AGENTS.md` 技术栈已更新；`init.sh` 加入 Package.swift 存在后的 `swift build/test`
+- 下一步：feat-002 M1 SwiftPM 工程骨架
+
+## 2026-07-28 — 规划修正 v0.3（引擎优先级反转）
+
+- 讨论结论：拼接是精确几何测量问题，Vision 配准（亚像素、毫秒级、确定性）优于 VLM 估算；用户认同
+- `docs/PLAN.md` 更新为 v0.3：VisionStitcher 升为主引擎（始终可用），Ollama 降为可选语义增强（默认关闭、设置开启、缺席静默降级、精确像素永远以 Vision 为准）
+- 同步更新 `feature_list.json` feat-005/006 与 `AGENTS.md` 技术栈行
+- 附带收益：Ollama 无视觉模型不再是阻塞项，M1~M4 全程无外部依赖
+
+## 2026-07-28 — feat-002 M1 工程骨架完成（done）
+
+- 创建 `Package.swift`（macOS 26 平台）、`Sources/ScreenShot/ScreenShotApp.swift`、`ContentView.swift`（Liquid Glass：`glassEffect` + `.glass` 按钮）
+- 验证：`swift build` 通过；`swift run` 实测窗口进程存活后主动 kill
+- 环境适配记录：
+  - `#Preview` 宏插件仅随 Xcode 提供 → 已移除，SwiftPM/CLT 下本就不可用
+  - XCTest 与 swift-testing 模块 CLT 均不包含 → 测试目标移除，`init.sh` 改为「有 Xcode 才跑 swift test」；M4 拼接单测前需解决（装 Xcode 或写无框架断言 runner）
+- 下一步：feat-003 M2 窗口枚举与选择（SCShareableContent）
+
+## 2026-07-28 — 状态快照与版本管理建立
+
+- 当前状态：M1 完成，应用可运行；用户已亲眼确认 M1 窗口外观（`swift run` 实例在后台运行中，pid 见 /tmp/screenshot-run.log）
+- 用户确认下一批需求顺序：M2（窗口选择）→ M3（单张截图）→ M4（拼接引擎）→ M6（实时预览）→ M7（导出）；M5（Ollama 增强）可跳过或最后做
+- 已知限制备忘：
+  - CLI `screencapture` 无屏幕录制权限，无法为会话内验证抓窗口图（M8 权限引导的预演）
+  - M3 起会触发系统「屏幕录制」授权弹窗，需用户点击允许
+- 建立版本管理：`CHANGELOG.md` + Git 仓库初始化（本次提交为首版本 v0.1.0）

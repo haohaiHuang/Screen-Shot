@@ -1,0 +1,76 @@
+{
+  "features": [
+    {
+      "id": "feat-001",
+      "name": "项目规划文档",
+      "description": "产出 docs/PLAN.md：产品范围、技术选型（Swift 原生 / ScreenCaptureKit / Ollama+Vision 双拼接引擎 / Liquid Glass UI）、架构、里程碑",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "docs/PLAN.md v0.2 已产出；关键决策经用户确认：任意窗口滚动截屏、Swift 原生、普通窗口应用、Ollama 优先 + Vision 回退、Liquid Glass UI"
+    },
+    {
+      "id": "feat-002",
+      "name": "M1 SwiftPM 工程骨架",
+      "description": "SwiftPM executable + SwiftUI 空白窗口（Liquid Glass 风格），swift build 通过、swift run 可起窗口",
+      "dependencies": ["feat-001"],
+      "status": "done",
+      "evidence": "swift build 通过（Build complete!）；swift run 实测进程存活（pid 29849，.build/debug/ScreenShot 运行后主动 kill）；窗口含 glassEffect 材质与 .glass 按钮。注意：CLT 无 XCTest/Testing 模块，#Preview 宏亦不可用，测试目标推迟至 M4（见 Package.swift 注释）"
+    },
+    {
+      "id": "feat-003",
+      "name": "M2 窗口枚举与选择",
+      "description": "SCShareableContent 枚举可见窗口，缩略图选择器 UI，可选中目标窗口",
+      "dependencies": ["feat-002"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-004",
+      "name": "M3 单窗口静态截图",
+      "description": "对选中窗口静态捕获并保存 PNG，内容一致且 Retina 正确",
+      "dependencies": ["feat-003"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-005",
+      "name": "M4 VisionStitcher 主引擎",
+      "description": "SCStream 帧流 + Vision 平移配准拼接（主引擎，始终可用）；合成滚动序列单测位移误差 < 2px",
+      "dependencies": ["feat-004"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-006",
+      "name": "M5 OllamaClient + OllamaAssistant 可选增强",
+      "description": "localhost:11434 探测、低置信度/到底语义校验、设置开关、缺席静默降级；有无 Ollama 两种路径均有测试",
+      "dependencies": ["feat-005"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-007",
+      "name": "M6 实时拼接预览",
+      "description": "手动滚动实时拼接预览，当前引擎状态（Ollama/Vision 回退）在 UI 可见",
+      "dependencies": ["feat-006"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-008",
+      "name": "M7 导出",
+      "description": "长图保存 PNG、复制到剪贴板",
+      "dependencies": ["feat-007"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-009",
+      "name": "M8 打磨",
+      "description": "屏幕录制权限引导、无 Ollama 提示、错误处理与状态机完善",
+      "dependencies": ["feat-008"],
+      "status": "not-started",
+      "evidence": ""
+    }
+  ]
+}

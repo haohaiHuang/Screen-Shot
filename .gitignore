@@ -1,0 +1,13 @@
+# Swift / SwiftPM
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# 临时文件
+*.log
+/tmp/
