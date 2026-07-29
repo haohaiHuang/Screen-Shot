@@ -3,10 +3,24 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var catalog = WindowCatalog()
     @State private var selection: WindowInfo?
-    @State private var isCapturing = false
-    @State private var captureMessage: String?
+    @State private var sessionWindow: WindowInfo?
 
     var body: some View {
+        Group {
+            if let sessionWindow {
+                CaptureSessionView(window: sessionWindow) {
+                    self.sessionWindow = nil
+                    Task { await catalog.refresh() }
+                }
+            } else {
+                pickerView
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 640, minHeight: 480)
+    }
+
+    private var pickerView: some View {
         VStack(spacing: 16) {
             WindowPickerView(catalog: catalog, selection: $selection)
 
@@ -21,39 +35,13 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if let captureMessage {
-                    Text(captureMessage)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Button("开始截屏") { captureAndSave() }
+                Button("开始截屏") { sessionWindow = selection }
                     .buttonStyle(.glass)
                     .controlSize(.large)
-                    .disabled(selection == nil || isCapturing)
-                    .help("对选中窗口静态截图并保存 PNG")
+                    .disabled(selection == nil)
+                    .help("进入捕获会话：滚动目标窗口，实时拼接长图")
             }
         }
-        .padding(20)
-        .frame(minWidth: 640, minHeight: 480)
         .task { await catalog.refresh() }
-    }
-
-    private func captureAndSave() {
-        guard let window = selection, !isCapturing else { return }
-        isCapturing = true
-        captureMessage = nil
-        Task {
-            defer { isCapturing = false }
-            do {
-                let image = try await WindowCapture.capture(window: window)
-                let name = "\(window.appName) \(window.title)".trimmingCharacters(in: .whitespaces)
-                if let url = try await WindowCapture.savePNG(image, suggestedName: name) {
-                    captureMessage = "已保存：\(url.lastPathComponent)（\(image.width)×\(image.height)px）"
-                }
-            } catch {
-                captureMessage = "截屏失败：\(error.localizedDescription)"
-            }
-        }
     }
 }

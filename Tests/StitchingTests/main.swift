@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Stitching
 
 // M4 无框架断言 runner：合成滚动序列，验证 Vision 配准位移误差 < 2px。
@@ -133,11 +134,11 @@ do {
 
     // 3) 内容一致性：远离接缝采样若干行，与源图对应行（容忍 ±1px 舍入）逐像素一致
     print("--- 内容一致性抽样 ---")
-    if let stitched {
-        let tallData = tall.dataProvider!.data! as Data
-        let stitchedData = stitched.dataProvider!.data! as Data
-        let bytesPerRowTall = tall.bytesPerRow, bytesPerRowS = stitched.bytesPerRow
-        func row(_ data: Data, _ bpr: Int, _ y: Int) -> [UInt8] {
+    if let stitched,
+       let stitchedData = TranslationMeasurer.tightPixels(stitched),
+       let tallData = TranslationMeasurer.tightPixels(tall) {
+        let bpr = width * 4
+        func row(_ data: Data, _ y: Int) -> [UInt8] {
             Array(data[(y * bpr)..<(y * bpr + width * 4)])
         }
         var mismatched = 0, sampled = 0
@@ -148,16 +149,37 @@ do {
             let nearSeam = offsets.dropFirst().contains { abs(y - (frameHeight + $0)) <= 3 }
             if !nearSeam {
                 sampled += 1
-                let sRow = row(stitchedData, bytesPerRowS, y)
-                let matched = (-1...1).contains { row(tallData, bytesPerRowTall, y + $0) == sRow }
-                if !matched { mismatched += 1 }
+                let sRow = row(stitchedData, y)
+                let matched = (-1...1).contains { row(tallData, y + $0) == sRow }
+                if !matched {
+                    mismatched += 1
+                    if mismatched == 1 {
+                        let tRow = row(tallData, y)
+                        let diffs = sRow.indices.filter { sRow[$0] != tRow[$0] }
+                        print("DEBUG 行 \(y): 差异字节 \(diffs.count)/\(sRow.count)，前 10 个位置 \(diffs.prefix(10).map { String($0) })")
+                        if let first = diffs.first {
+                            print("DEBUG 位置 \(first): stitched=\(sRow[first]) tall=\(tRow[first])")
+                        }
+                    }
+                }
             }
             y += 97
         }
         check(sampled > 0 && mismatched == 0, "采样 \(sampled) 行，不一致 \(mismatched) 行")
     }
 
-    // 4) 静止帧：dy≈0 应丢弃不追加
+    // 5) 重叠区像素校验器：正确 dy 通过、错位 dy 拒绝
+    print("--- 重叠区校验 ---")
+    let pair = (frames[3], frames[4])
+    let correctDY = offsets[4] - offsets[3]
+    check(TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY),
+          "正确 dy=\(correctDY) 通过校验")
+    check(!TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY + 30),
+          "错位 dy=\(correctDY + 30) 被拒绝")
+    check(!TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY - 25),
+          "错位 dy=\(correctDY - 25) 被拒绝")
+
+    // 6) 静止帧：dy≈0 应丢弃不追加
     print("--- 静止帧丢弃 ---")
     let idle = VisionStitcher()
     _ = try idle.appendFrame(frames[0])
@@ -166,6 +188,98 @@ do {
         check(idle.frameCount == 1, "静止帧未追加（\(event)）")
     } else {
         check(false, "静止帧应 discarded", "实际 \(event)")
+    }
+
+    // 7) 底部静态边距（Arc 式窗口底边距）：不应被当作新内容重复拼入
+    print("--- 底部静态边距 ---")
+    let margin = 16
+    let contentH = frameHeight - margin
+
+    // tightPixels 行序 = 图像行序（探针实测，不翻转）
+    func topDownRows(_ image: CGImage) -> [UInt8] {
+        Array(TranslationMeasurer.tightPixels(image)!)
+    }
+    func imageFromBytes(_ bytes: [UInt8], width w: Int, height h: Int) -> CGImage {
+        CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+                bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: CGDataProvider(data: Data(bytes) as CFData)!,
+                decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    }
+
+    let tallRows = topDownRows(tall)
+    let bpr = width * 4
+    // 静态边距图案：首行深色分隔线 + 其余均匀灰（模拟 Arc 窗口底边距）
+    func marginRowBytes(_ r: Int) -> [UInt8] {
+        let value: UInt8 = r == 0 ? 50 : 189
+        var row = [UInt8]()
+        row.reserveCapacity(bpr)
+        for _ in 0..<width {
+            row.append(contentsOf: [value, value, value, 255])
+        }
+        return row
+    }
+    func marginFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(bpr * frameHeight)
+        for y in offset..<(offset + contentH) {
+            bytes.append(contentsOf: tallRows[(y * bpr)..<((y + 1) * bpr)])
+        }
+        for r in 0..<margin { bytes.append(contentsOf: marginRowBytes(r)) }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+
+    let mOffsets = [0, 60, 150, 300, 500]
+    let mFrames = mOffsets.map(marginFrame)
+    check(TranslationMeasurer.measureStaticBottom(previous: mFrames[1], current: mFrames[2], maxHeight: 100) == margin,
+          "measureStaticBottom 实测边距 = \(margin)")
+
+    // 对照：同法组装无边距纯内容帧，Vision 测量应正常
+    func pureFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(bpr * frameHeight)
+        for y in offset..<(offset + frameHeight) {
+            bytes.append(contentsOf: tallRows[(y * bpr)..<((y + 1) * bpr)])
+        }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+    let pm = try TranslationMeasurer.measure(previous: pureFrame(0), current: pureFrame(60))
+    print("DEBUG 纯内容组装帧: dy=\(String(format: "%.2f", pm.dy)) conf=\(pm.confidence)")
+    let mm = try TranslationMeasurer.measure(previous: mFrames[0], current: mFrames[1])
+    print("DEBUG 边距帧直接测量: dy=\(String(format: "%.2f", mm.dy)) conf=\(mm.confidence)")
+
+    let mStitcher = VisionStitcher()
+    print("DEBUG 边距帧 verifyOverlap(dy:60) = \(TranslationMeasurer.verifyOverlap(previous: mFrames[0], current: mFrames[1], dy: 60))")
+    print("DEBUG 边距帧属性: cs=\(mFrames[0].colorSpace != nil) alpha=\(mFrames[0].alphaInfo.rawValue) bpr=\(mFrames[0].bytesPerRow) bpp=\(mFrames[0].bitsPerPixel)")
+    print("DEBUG 裁剪帧属性: alpha=\(frames[0].alphaInfo.rawValue) bpr=\(frames[0].bytesPerRow) bpp=\(frames[0].bitsPerPixel)")
+    for (i, frame) in mFrames.enumerated() {
+        let e = try mStitcher.appendFrame(frame)
+        print("DEBUG 边距帧 \(i): \(e)")
+    }
+    if let mImage = mStitcher.stitchedImage() {
+        let expectedMHeight = frameHeight + mOffsets.last!
+        check(mImage.height == expectedMHeight, "带边距长图高度 \(mImage.height) = \(expectedMHeight)")
+        let mRows = topDownRows(mImage)
+        func mRow(_ data: [UInt8], _ y: Int) -> [UInt8] { Array(data[(y * bpr)..<((y + 1) * bpr)]) }
+        var mMismatched = 0, mSampled = 0
+        var y = 11
+        while y < expectedMHeight - 11 {
+            // 边距带与接缝 ±3px 不采样（接缝位于 frameHeight + mOffsets[i]）
+            let inMarginBand = y >= contentH && y < frameHeight
+            let nearSeam = mOffsets.dropFirst().contains { abs(y - (frameHeight + $0)) <= 3 }
+            if !inMarginBand && !nearSeam {
+                mSampled += 1
+                // 首帧内容区映射 tall[y]；追加区映射 tall[y - margin]
+                let tallY = y < contentH ? y : y - margin
+                let sRow = mRow(mRows, y)
+                let matched = (-1...1).contains { mRow(tallRows, tallY + $0) == sRow }
+                if !matched { mMismatched += 1 }
+            }
+            y += 89
+        }
+        check(mSampled > 0 && mMismatched == 0, "带边距内容采样 \(mSampled) 行，不一致 \(mMismatched) 行")
+    } else {
+        check(false, "带边距拼接未产出图像")
     }
 } catch {
     failures += 1

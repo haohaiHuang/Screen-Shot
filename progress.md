@@ -79,3 +79,16 @@
 - 验证：`./init.sh` 全绿（build + 11 组步长位移误差 0.00px + 端到端高度/内容/静止帧用例）
 - 范围说明：SCStream 实时帧流接入随 M6 预览落地，M4 仅交付引擎与单测
 - 下一步：feat-006 M5 OllamaClient + OllamaAssistant（可选增强）；按既定顺序 M5 可跳过直奔 feat-007 M6 实时拼接预览
+
+## 2026-07-29 — feat-007 M6 实时拼接预览（进行中，修复轮未完结，未打 tag）
+
+- M6 主体已落地：`Sources/ScreenShot/CaptureEngine/FrameCapture.swift`（SCStream 帧流）、`CaptureSession/StitchSession.swift`（逐帧拼接会话）、`CaptureSessionView.swift`（实时预览 UI）
+- 用户真机验收（Tabbit/Arc 系浏览器窗口）发现三大问题，逐项修复：
+  1. **卡死**：逐帧全尺寸画布合成 O(n²) → 增量画布（容量倍增，追加摊销 O(1)）+ 480px 小预览画布供 UI
+  2. **无保存入口**：结束后无保存按钮 → CaptureSessionView 加「保存 PNG…」（复用 WindowCapture.savePNG）
+  3. **大量横纹**：根因确诊——窗口**底部约 8~16px 静态边距+圆角**（不随内容滚动的 webview 卡片外边距）被「全帧平移」模型反复拼入。证据：坏 PNG 逐行分析 + 帧转储（`SCREENSHOT_DEBUG_DUMP=1` → 桌面 ScreenShot-Debug-HHmmss/，log.txt 显示真实帧 dy 测量准确）
+- 横纹修复（已写入）：`TranslationMeasurer.measureStaticBottom`（帧底向上实测两帧间静态行数，tolerance 8，maxHeight=H/4）+ appendFrame 新内容 strip 改取边距之上；`verifyOverlap` 重叠区像素校验防周期内容锁错；亚像素累计位移；FrameCapture 串行队列直接 yield 保帧序
+- **坐标系探针结论（修正 M4 记录）**：画布合成规则 = 朴素 draw + 从 capacity 顶部堆放（minY = capacity - used - h）+ crop (0,0,w,used)，**不要加 CTM 翻转**；`tightPixels` 不翻转。M4 条目中「strip 从顶部向下堆放」以此为准
+- 当前卡点（明日继续）：`Tests/StitchingTests/main.swift` test 7（底部静态边距用例）RED。今日最后诊断：纯内容组装帧（imageFromBytes，无边距）Vision 测量 dy=60.00 conf=1.0 正常 → 组装方式无问题；带边距帧直接测量 dy=-0.0 但 `verifyOverlap(dy:60)=true`（内容平移实际正确）→ **合成均匀灰边距**（首行深色 50 + 其余均匀 189）**无纹理，破坏 Vision 相位相关**。真实 Arc 帧 dy 测量是准的，故这是合成数据过干净导致的测试假象
+- 明日方案：A（优先）给测试边距加微纹理/噪声逼近真实捕获，生产代码不动；B 生产代码 Vision 测量前先裁掉已测得静态底边（真机本就能测准，收益待验证）
+- 现场保留：main.swift 内有 DEBUG 前缀 print（含纯内容对照），明日修通后删；`./init.sh` 预期在 test 7 失败；M6 代码全部未提交

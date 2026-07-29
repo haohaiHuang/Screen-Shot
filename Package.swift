@@ -11,6 +11,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "ScreenShot",
+            dependencies: ["Stitching"],
             path: "Sources/ScreenShot"
         ),
         // 无框架断言 runner：CLT 工具链无 XCTest/Testing 模块，
