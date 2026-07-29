@@ -37,8 +37,8 @@
       "name": "M4 VisionStitcher 主引擎",
       "description": "SCStream 帧流 + Vision 平移配准拼接（主引擎，始终可用）；合成滚动序列单测位移误差 < 2px",
       "dependencies": ["feat-004"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "swift run StitchingTests 全 PASS：11 组滚动步长（37~400px）位移误差均 0.00px（验收 < 2px），端到端长图高度精确、内容逐像素一致、静止帧正确丢弃。测试基架按定案实施为无框架断言 runner（executable + 退出码），init.sh 已接入。引擎修复：dy 符号取反、strip 顶部起堆。实测特性：水平等距周期结构致 dx 周期锁定，dy 免疫。SCStream 实时帧流接入随 M6 落地"
     },
     {
       "id": "feat-006",

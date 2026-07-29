@@ -26,14 +26,11 @@ if [ -f Package.swift ]; then
   swift build
   if [ -d Tests ]; then
     echo "--- Test ---"
-    # XCTest/Testing 模块仅随完整 Xcode 提供；CLT 环境下跳过
-    if xcodebuild -version >/dev/null 2>&1; then
-      swift test
-    else
-      echo "SKIP: CLT 工具链无 XCTest/Testing 模块，跳过测试（M4 前需解决）"
-    fi
+    # 无框架断言 runner：CLT 工具链无 XCTest/Testing 模块，
+    # 用普通 executable + 退出码代替 swift test
+    swift run StitchingTests
   else
-    echo "SKIP: Tests/ 不存在（M4 引入拼接单测时恢复）"
+    echo "SKIP: Tests/ 不存在"
   fi
 else
   echo "SKIP: Package.swift 尚未创建（feat-002 后启用 build/test）"

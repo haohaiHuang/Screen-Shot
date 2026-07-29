@@ -5,6 +5,24 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2026-07-29
+
+### 新增
+
+- M4 VisionStitcher 主引擎：新 `Stitching` 库目标，`TranslationMeasurer`（VNTranslationalImageRegistrationRequest 平移配准）+ `VisionStitcher`（逐帧追加新区域拼长图，置信度门槛、静止帧丢弃）
+- 无框架断言测试 runner：`StitchingTests` executable 目标（CLT 无 XCTest 的替代方案），`init.sh` 改为执行 `swift run StitchingTests`
+- 合成滚动序列测试：11 组滚动步长（37~400px）位移误差全部 0.00px（验收 < 2px）、端到端长图高度精确、逐像素内容一致性抽样、水平位移 sanity、静止帧丢弃
+
+### 修正
+
+- 配准符号：`alignmentTransform` 将 previous 对齐到 current，dy 需对 ty 取负（实测确认）
+- 长图合成：CGContext 默认坐标系原点在左下，strip 须从顶部向下堆放（原实现会倒序堆叠）
+
+### 已知特性记录
+
+- 水平等距周期结构（如等宽分栏线）可使 dx 锁定到相邻周期（误差为间距倍数）；dy 不受影响，拼接只消费 dy 故天然免疫
+- SCStream 实时帧流接入随 M6 预览一并落地（M4 仅交付引擎与单测）
+
 ## [0.3.0] - 2026-07-29
 
 ### 新增

@@ -65,3 +65,17 @@
   - 静态方法跨 actor 传 WindowInfo 触发 Swift 6 数据竞争检查 → `capture` 加 `@MainActor`
 - 验证：`swift build` 通过；用户真机验收「验证无问题」（内容一致 + Retina 正确）
 - 下一步：feat-005 M4 VisionStitcher 主引擎；开工前先实施测试基架方案——经讨论定为「无框架断言 runner」（executable 测试目标，assert + 退出码），装 Xcode 为可选项不阻塞
+
+## 2026-07-29 — feat-005 M4 VisionStitcher 主引擎完成（done，v0.4.0）
+
+- 新增 `Stitching` 库目标：`Sources/Stitching/VisionStitcher.swift`
+  - `TranslationMeasurer`：VNTranslationalImageRegistrationRequest 平移配准，输出 {dy, dx, confidence}
+  - `VisionStitcher`：逐帧会话，置信度门槛 0.5、dy < 1px 丢弃、底部新区域追加、`stitchedImage()` 合成长图
+- 测试基架落地：`Tests/StitchingTests/main.swift` 无框架断言 runner（executable + 退出码），`init.sh` 接入 `swift run StitchingTests`
+- 调试实录（均有教育价值，勿回退）：
+  1. dy 符号：alignmentTransform 将 previous 对齐到 current，dy = -ty（实测确认）
+  2. 长图堆叠：CGContext 原点左下，strip 须从顶部向下画（否则整图倒序，内容抽样测试抓到）
+  3. dx 漂移三轮排查：水平均匀底色 → 加块噪声 → 等距边条（dx 误差 = 边条间距倍数，周期锁定实锤）→ 无公度边条后全绿。结论：是合成内容水平歧义，非 FFT 半帧高限制（400px 大步长实测通过）；dy 始终精确，拼接只消费 dy 故免疫
+- 验证：`./init.sh` 全绿（build + 11 组步长位移误差 0.00px + 端到端高度/内容/静止帧用例）
+- 范围说明：SCStream 实时帧流接入随 M6 预览落地，M4 仅交付引擎与单测
+- 下一步：feat-006 M5 OllamaClient + OllamaAssistant（可选增强）；按既定顺序 M5 可跳过直奔 feat-007 M6 实时拼接预览
