@@ -29,8 +29,8 @@
       "name": "M3 单窗口静态截图",
       "description": "对选中窗口静态捕获并保存 PNG，内容一致且 Retina 正确",
       "dependencies": ["feat-003"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "swift build 通过；用户真机验收确认：PNG 内容与窗口画面一致、像素尺寸为窗口点尺寸×缩放因子（Retina 正确）。编译期修正：SCContentFilter 缩放属性实为 pointPixelScale（Float，需转 CGFloat）；capture 方法加 @MainActor 满足 Swift 6 并发检查"
     },
     {
       "id": "feat-005",

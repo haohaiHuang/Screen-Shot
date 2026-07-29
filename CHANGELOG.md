@@ -5,6 +5,13 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-07-29
+
+### 新增
+
+- M3 单窗口静态截图：`WindowCapture`（SCScreenshotManager 按 `pointPixelScale` 全分辨率捕获，Retina 正确）+ NSSavePanel 保存 PNG（ImageIO 编码，文件名自动清洗）
+- ContentView「开始截屏」按钮启用：捕获状态防重入、成功后显示文件名与像素尺寸、失败显示错误信息
+
 ## [0.2.0] - 2026-07-28
 
 ### 新增

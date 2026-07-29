@@ -55,3 +55,13 @@
 - 完成 session-handoff.md 交接文档；Git 停在 v0.2.0（cd4ade8），工作区干净，无运行中实例
 - 下次会话起点：feat-004 M3（详见 session-handoff.md「Recommended Next Step」）
 - 待办备忘：M4 前解决测试基架（装 Xcode 或无框架断言 runner）
+
+## 2026-07-29 — feat-004 M3 单窗口静态截图完成（done，v0.3.0）
+
+- 新增 `Sources/ScreenShot/Capture/WindowCapture.swift`：SCScreenshotManager 按 `SCContentFilter.pointPixelScale` 全分辨率捕获；NSSavePanel + ImageIO 保存 PNG，文件名清洗路径分隔符
+- ContentView 接通「开始截屏」：防重入（isCapturing）、状态文案显示保存文件名与像素尺寸、失败显示错误
+- 编译期修正记录：
+  - `contentScaleFactor` 不存在，正确 API 为 `SCContentFilter.pointPixelScale`（Float，需转 CGFloat）
+  - 静态方法跨 actor 传 WindowInfo 触发 Swift 6 数据竞争检查 → `capture` 加 `@MainActor`
+- 验证：`swift build` 通过；用户真机验收「验证无问题」（内容一致 + Retina 正确）
+- 下一步：feat-005 M4 VisionStitcher 主引擎；开工前先实施测试基架方案——经讨论定为「无框架断言 runner」（executable 测试目标，assert + 退出码），装 Xcode 为可选项不阻塞
