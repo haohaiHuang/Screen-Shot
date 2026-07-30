@@ -6,12 +6,16 @@ let package = Package(
     platforms: [.macOS(.v26)],
     targets: [
         .target(
+            name: "ImageExport",
+            path: "Sources/ImageExport"
+        ),
+        .target(
             name: "Stitching",
             path: "Sources/Stitching"
         ),
         .executableTarget(
             name: "ScreenShot",
-            dependencies: ["Stitching"],
+            dependencies: ["ImageExport", "Stitching"],
             path: "Sources/ScreenShot"
         ),
         // 无框架断言 runner：CLT 工具链无 XCTest/Testing 模块，
@@ -20,6 +24,11 @@ let package = Package(
             name: "StitchingTests",
             dependencies: ["Stitching"],
             path: "Tests/StitchingTests"
+        ),
+        .executableTarget(
+            name: "ExportTests",
+            dependencies: ["ImageExport"],
+            path: "Tests/ExportTests"
         )
     ]
 )

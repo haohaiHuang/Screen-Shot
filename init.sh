@@ -29,6 +29,7 @@ if [ -f Package.swift ]; then
     # 无框架断言 runner：CLT 工具链无 XCTest/Testing 模块，
     # 用普通 executable + 退出码代替 swift test
     swift run StitchingTests
+    swift run ExportTests
   else
     echo "SKIP: Tests/ 不存在"
   fi

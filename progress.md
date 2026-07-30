@@ -75,3 +75,15 @@
 - 对应 `ScreenShot-Debug-135316` 的 125 帧离线重放输出同为 1569×1889，并与用户保存图逐像素完全一致；M6 真机验收通过。
 - M5 是默认关闭的可选语义增强，按既定顺序延后；`feat-007.dependencies` 已改为直接依赖 M4，避免可选项阻塞核心 MVP。
 - 当前下一项：feat-008 M7 导出，补剪贴板复制；PNG 保存入口已随 M6 提前落地。
+
+## 2026-07-30 — feat-008 M7 导出完成（done，v0.6.0）
+
+- 新增 `ImageExport` 模块：`ImageClipboard.copy` 使用 `NSPasteboard` 写入最终
+  `CGImage`，并允许注入独立 pasteboard 以便测试。
+- 捕获结束页新增“复制到剪贴板”按钮；复制成功后显示长图像素尺寸，失败时给出明确
+  状态，同时保留已有“保存 PNG…”入口。
+- 新增无框架断言 runner `ExportTests`：在独立命名 pasteboard 中写入并读回
+  37×61px 测试图，验证图像类型可读且像素尺寸不变，不污染用户系统剪贴板。
+- `init.sh` 已接入 `ExportTests`；完整验证通过：应用构建、全部拼接回归和剪贴板
+  round-trip 测试均为 PASS。
+- 当前下一项：feat-009 M8 打磨；M5 Ollama 可选增强继续延后。

@@ -5,6 +5,18 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.0] - 2026-07-30
+
+### 新增
+
+- M7 剪贴板导出：捕获结束后可将最终长图复制到 macOS 系统剪贴板
+- 独立 `ImageExport` 模块和捕获结束页“复制到剪贴板”入口
+- `ExportTests` 无框架断言 runner，验证剪贴板图像可写入、读回且像素尺寸不变
+
+### 验证
+
+- `./init.sh` 全绿：应用构建、原有 `StitchingTests` 和新增 `ExportTests` 全部通过
+
 ## [0.5.0] - 2026-07-30
 
 ### 新增

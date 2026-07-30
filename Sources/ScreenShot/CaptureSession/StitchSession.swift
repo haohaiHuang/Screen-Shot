@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageExport
 import ImageIO
 import Stitching
 import UniformTypeIdentifiers
@@ -21,7 +22,7 @@ final class StitchSession: ObservableObject {
     @Published private(set) var lowConfidenceCount = 0
     @Published private(set) var verificationFailedCount = 0
     @Published private(set) var lastConfidence: Float?
-    @Published private(set) var saveMessage: String?
+    @Published private(set) var exportMessage: String?
 
     /// 引擎标识（M5 后可能变为「Vision + Ollama 增强」）
     let engineName = "Vision 主引擎"
@@ -71,10 +72,20 @@ final class StitchSession: ObservableObject {
         do {
             let name = "\(window.appName) \(window.title) 长图".trimmingCharacters(in: .whitespaces)
             if let url = try await WindowCapture.savePNG(image, suggestedName: name) {
-                saveMessage = "已保存：\(url.lastPathComponent)（\(image.width)×\(image.height)px）"
+                exportMessage = "已保存：\(url.lastPathComponent)（\(image.width)×\(image.height)px）"
             }
         } catch {
-            saveMessage = "保存失败：\(error.localizedDescription)"
+            exportMessage = "保存失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// 将最终长图复制到系统剪贴板
+    func copyToPasteboard() {
+        guard let image = finalImage else { return }
+        if ImageClipboard.copy(image) {
+            exportMessage = "已复制到剪贴板（\(image.width)×\(image.height)px）"
+        } else {
+            exportMessage = "复制失败：系统剪贴板未接受图像"
         }
     }
 

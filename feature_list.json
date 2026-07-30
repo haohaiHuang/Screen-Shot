@@ -61,8 +61,8 @@
       "name": "M7 导出",
       "description": "长图保存 PNG、复制到剪贴板",
       "dependencies": ["feat-007"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "保留 M6 已有 NSSavePanel + PNG 保存，新增 ImageExport 模块通过 NSPasteboard 写入最终长图，捕获结束页提供“复制到剪贴板”按钮与成功/失败状态。新增 ExportTests 使用独立命名 pasteboard 执行图像写入—读回，确认 37×61px 像素尺寸保持不变；./init.sh 已同时运行 StitchingTests 与 ExportTests，全部通过。"
     },
     {
       "id": "feat-009",

@@ -45,8 +45,8 @@ struct CaptureSessionView: View {
                         .foregroundStyle(.orange)
                         .lineLimit(2)
                 }
-                if let saveMessage = session.saveMessage {
-                    Text(saveMessage)
+                if let exportMessage = session.exportMessage {
+                    Text(exportMessage)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -59,6 +59,10 @@ struct CaptureSessionView: View {
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
                 } else if session.state == .finished {
+                    Button("复制到剪贴板") { session.copyToPasteboard() }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
+                        .help("复制最终长图，可直接粘贴到其他应用")
                     Button("保存 PNG…") { Task { await session.save() } }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)

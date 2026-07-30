@@ -1,6 +1,6 @@
 # Screen-Shot 当前架构
 
-本文描述 `v0.5.0` 已实现的系统。未来路线与尚未落地的 Ollama 增强见
+本文描述 `v0.6.0` 已实现的系统。未来路线与尚未落地的 Ollama 增强见
 [`PLAN.md`](PLAN.md)。
 
 ## 组件
@@ -11,8 +11,9 @@
 | 窗口目录 | `WindowPicker/WindowCatalog.swift` | 枚举可见窗口并生成缩略图 |
 | 窗口选择器 | `WindowPicker/WindowPickerView.swift` | 展示、刷新和选择目标窗口 |
 | 静态捕获/保存 | `Capture/WindowCapture.swift` | Retina 静态截图、NSSavePanel、PNG 编码 |
+| 剪贴板导出 | `Sources/ImageExport/ImageClipboard.swift` | 将最终 CGImage 写入 macOS 系统剪贴板 |
 | 帧流 | `CaptureEngine/FrameCapture.swift` | 以约 10fps 从 SCStream 产出有序 CGImage |
-| 会话状态机 | `CaptureSession/StitchSession.swift` | 消费帧、维护统计、结束和保存 |
+| 会话状态机 | `CaptureSession/StitchSession.swift` | 消费帧、维护统计、结束、保存和复制 |
 | 会话 UI | `CaptureSession/CaptureSessionView.swift` | 实时预览、状态和操作按钮 |
 | 拼接引擎 | `Sources/Stitching/VisionStitcher.swift` | 位移测量、校验、裁边与增量画布 |
 
@@ -27,7 +28,7 @@ SCShareableContent
   → StitchSession
   → VisionStitcher.appendFrame
   → previewImage / stitchedImage
-  → SwiftUI 预览 / PNG 保存
+  → SwiftUI 预览 / PNG 保存 / NSPasteboard
 ```
 
 `FrameCapture` 的 ScreenCaptureKit 回调运行在专用串行队列。帧在该队列中直接
@@ -101,12 +102,12 @@ SCShareableContent
 - 重叠区校验与静止帧丢弃
 - 底部静态边距、边距高估稳定化
 - 固定左右栏裁剪
+- 剪贴板图像写入—读回及像素尺寸保持
 - 通过环境变量启用的真实帧离线重放
 
 ## 尚未实现
 
 - OllamaClient / OllamaAssistant（可选语义增强）
-- 剪贴板复制
 - 自动滚动
 - 发布用 `.app` 打包、签名和公证
 - 结束时安全追加底部安全区内的最后页面内容
