@@ -344,9 +344,14 @@ do {
         var bytes = [UInt8]()
         bytes.reserveCapacity(sideBPR * frameHeight)
         for y in offset..<(offset + frameHeight) {
+            let localY = y - offset
             for x in 0..<sideLeft {
-                let v = UInt8(80 + x % 7)
-                bytes.append(contentsOf: [v, v, v, 255])
+                if (10..<30).contains(x), (80..<100).contains(localY) {
+                    bytes.append(contentsOf: [240, 20, 180, 255])
+                } else {
+                    let v = UInt8(80 + x % 7)
+                    bytes.append(contentsOf: [v, v, v, 255])
+                }
             }
             bytes.append(contentsOf: tallRows[(y * bpr)..<((y + 1) * bpr)])
             for x in 0..<sideRight {
@@ -369,6 +374,219 @@ do {
     } else {
         check(false, "固定左右栏拼接未产出图像")
     }
+
+    let preservedSideStitcher = VisionStitcher()
+    preservedSideStitcher.cropsStaticSides = true
+    preservedSideStitcher.preservesStaticSides = true
+    for frame in sideFrames {
+        _ = try preservedSideStitcher.appendFrame(frame)
+    }
+    if let preserved = preservedSideStitcher.stitchedImage() {
+        check(
+            preserved.width == sideFrameWidth,
+            "固定左右栏保留后恢复原宽：\(preserved.width) = \(sideFrameWidth)"
+        )
+        if let preservedContent = preserved.cropping(
+            to: CGRect(x: sideLeft, y: 0, width: width, height: preserved.height)
+        ),
+           let croppedOnly = sideStitcher.stitchedImage() {
+            check(
+                topDownRows(preservedContent) == topDownRows(croppedOnly),
+                "恢复侧栏未改变中间滚动内容"
+            )
+        } else {
+            check(false, "恢复侧栏后的中间内容无法校验")
+        }
+        let pixels = topDownRows(preserved)
+        var markerPixels = 0
+        var topMarkerPixels = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            if Array(pixels[i..<(i + 4)]) == [240, 20, 180, 255] {
+                markerPixels += 1
+                let pixelIndex = i / 4
+                let y = pixelIndex / sideFrameWidth
+                if (80..<100).contains(y) {
+                    topMarkerPixels += 1
+                }
+            }
+        }
+        check(
+            markerPixels == 400 && topMarkerPixels == 400,
+            "固定侧栏内容在顶部只保留一次",
+            "总标记 \(markerPixels)，顶部标记 \(topMarkerPixels)，预期均为 400"
+        )
+    } else {
+        check(false, "固定左右栏保留模式未产出图像")
+    }
+
+    // 多栏页面可能把可滚动正文放在右侧，左侧多个固定栏合计超过窗口 1/3。
+    // 固定栏检测若在 1/3 处硬停止，超出的尾部会进入滚动画布并按每个 strip 重复。
+    let wideFixedLeft = 280
+    let wideFixedRight = 20
+    let multiColumnWidth = wideFixedLeft + width + wideFixedRight
+    let multiColumnBPR = multiColumnWidth * 4
+    let fixedTextureColor: [UInt8] = [230, 10, 160, 255]
+    func multiColumnFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(multiColumnBPR * frameHeight)
+        for localY in 0..<frameHeight {
+            for x in 0..<wideFixedLeft {
+                if (250..<270).contains(x), (500..<520).contains(localY) {
+                    bytes.append(contentsOf: fixedTextureColor)
+                } else {
+                    let v = UInt8(90 + x % 9)
+                    bytes.append(contentsOf: [v, v, v, 255])
+                }
+            }
+            let sourceY = offset + localY
+            bytes.append(contentsOf: tallRows[(sourceY * bpr)..<((sourceY + 1) * bpr)])
+            for x in 0..<wideFixedRight {
+                let v = UInt8(170 + x % 5)
+                bytes.append(contentsOf: [v, v, v, 255])
+            }
+        }
+        return imageFromBytes(bytes, width: multiColumnWidth, height: frameHeight)
+    }
+    let multiColumnStitcher = VisionStitcher()
+    multiColumnStitcher.cropsStaticSides = true
+    multiColumnStitcher.preservesStaticSides = true
+    for offset in sideOffsets {
+        _ = try multiColumnStitcher.appendFrame(multiColumnFrame(offset))
+    }
+    if let multiColumn = multiColumnStitcher.stitchedImage() {
+        let pixels = topDownRows(multiColumn)
+        var fixedTexturePixels = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            if Array(pixels[i..<(i + 4)]) == fixedTextureColor {
+                fixedTexturePixels += 1
+            }
+        }
+        check(
+            fixedTexturePixels == 400,
+            "超过窗口 1/3 的固定栏纹理只保留一次",
+            "标记像素 \(fixedTexturePixels)，预期 400"
+        )
+    } else {
+        check(false, "多栏固定区回归场景未产出图像")
+    }
+
+    // 侧栏首帧也必须与中间内容使用同一有效高度。否则 macOS 窗口底部圆角会在
+    // 中间内容已经进入第二屏后才结束，形成一对黑色补边。
+    let roundedBottom = 40
+    let roundedContentHeight = frameHeight - roundedBottom
+    func roundedFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(sideBPR * frameHeight)
+        for localY in 0..<frameHeight {
+            if localY < roundedContentHeight {
+                for x in 0..<sideLeft {
+                    let v = UInt8(80 + x % 7)
+                    bytes.append(contentsOf: [v, v, v, 255])
+                }
+                let sourceY = offset + localY
+                bytes.append(contentsOf: tallRows[(sourceY * bpr)..<((sourceY + 1) * bpr)])
+                for x in 0..<sideRight {
+                    let v = UInt8(170 + x % 5)
+                    bytes.append(contentsOf: [v, v, v, 255])
+                }
+            } else {
+                for x in 0..<sideFrameWidth {
+                    if x < 12 || x >= sideFrameWidth - 12 {
+                        bytes.append(contentsOf: [0, 0, 0, 255])
+                    } else {
+                        bytes.append(contentsOf: [220, 220, 220, 255])
+                    }
+                }
+            }
+        }
+        return imageFromBytes(bytes, width: sideFrameWidth, height: frameHeight)
+    }
+    let roundedStitcher = VisionStitcher()
+    roundedStitcher.cropsStaticSides = true
+    roundedStitcher.preservesStaticSides = true
+    for offset in sideOffsets {
+        _ = try roundedStitcher.appendFrame(roundedFrame(offset))
+    }
+    if let rounded = roundedStitcher.stitchedImage() {
+        let pixels = topDownRows(rounded)
+        var seamBlackPixels = 0
+        for y in roundedContentHeight..<rounded.height {
+            for x in [0, sideFrameWidth - 1] {
+                let i = (y * sideFrameWidth + x) * 4
+                if Array(pixels[i..<(i + 4)]) == [0, 0, 0, 255] {
+                    seamBlackPixels += 1
+                }
+            }
+        }
+        check(
+            seamBlackPixels == 0,
+            "首屏接缝未残留窗口圆角黑边",
+            "接缝后仍有 \(seamBlackPixels) 个黑边像素"
+        )
+    } else {
+        check(false, "窗口圆角回归场景未产出图像")
+    }
+
+    // 10) 局部固定底部浮层：实测静态底栏上方可能还有悬浮按钮/渐变层，它与底栏之间
+    // 隔着滚动内容，连续静态行检测无法覆盖。bottomSafetyInset 应追加在实测底栏之上，
+    // 而不是只作为底栏高度的最小值。
+    print("--- 局部固定底部浮层 ---")
+    let panelHeight = 80
+    let overlaySafety = 48
+    let overlayHeight = 24
+    let overlayWidth = 40
+    let overlayY = frameHeight - panelHeight - 12 - overlayHeight
+    let overlayX = (width - overlayWidth) / 2
+    let overlayOffsets = [0, 60, 150, 300]
+    let overlayColor: [UInt8] = [250, 0, 220, 255]
+
+    func overlayFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(bpr * frameHeight)
+        let contentHeight = frameHeight - panelHeight
+        for y in offset..<(offset + contentHeight) {
+            bytes.append(contentsOf: tallRows[(y * bpr)..<((y + 1) * bpr)])
+        }
+        for _ in 0..<panelHeight {
+            for _ in 0..<width {
+                bytes.append(contentsOf: [190, 190, 190, 255])
+            }
+        }
+        for y in overlayY..<(overlayY + overlayHeight) {
+            for x in overlayX..<(overlayX + overlayWidth) {
+                let i = y * bpr + x * 4
+                bytes.replaceSubrange(i..<(i + 4), with: overlayColor)
+            }
+        }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+
+    let overlayStitcher = VisionStitcher()
+    overlayStitcher.bottomSafetyInset = overlaySafety
+    for offset in overlayOffsets {
+        _ = try overlayStitcher.appendFrame(overlayFrame(offset))
+    }
+    if let overlayImage = overlayStitcher.stitchedImage() {
+        let expectedHeight = frameHeight - panelHeight - overlaySafety + overlayOffsets.last!
+        check(
+            overlayImage.height == expectedHeight,
+            "局部浮层场景长图高度 \(overlayImage.height) = \(expectedHeight)"
+        )
+        let pixels = topDownRows(overlayImage)
+        var overlayPixelCount = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            if Array(pixels[i..<(i + 4)]) == overlayColor {
+                overlayPixelCount += 1
+            }
+        }
+        check(
+            overlayPixelCount == 0,
+            "局部固定浮层未被重复拼入",
+            "仍有 \(overlayPixelCount) 个浮层像素"
+        )
+    } else {
+        check(false, "局部固定浮层场景未产出图像")
+    }
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")
@@ -389,7 +607,9 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
 
         let replay = VisionStitcher()
         replay.cropsStaticSides = true
-        replay.bottomSafetyInset = 32
+        replay.preservesStaticSides = true
+        replay.staticSideContentPadding = 24
+        replay.bottomSafetyInset = 72
         var sourceWidth: Int?
         for url in frameURLs {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -420,8 +640,8 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
             throw CocoaError(.fileWriteUnknown)
         }
         check(frameURLs.count > 1, "重放读取 \(frameURLs.count) 帧")
-        check(output.width < sourceWidth,
-              "真机固定侧栏已裁剪：\(sourceWidth)px → \(output.width)px")
+        check(output.width == sourceWidth,
+              "真机完整窗口宽度已保留：\(output.width)px = \(sourceWidth)px")
         check(output.height > 880, "真机重放产出长图：\(output.width)×\(output.height)px")
         print("重放输出：\(outputURL.path)")
     } catch {

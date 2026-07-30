@@ -3,7 +3,7 @@
 > macOS 任意应用窗口长截屏（滚动截屏）工具
 > 版本：v0.3 规划稿 · 2026-07-28（Vision 主引擎 + Ollama 可选增强，经用户确认）
 >
-> 本文是产品与路线规划；`v0.6.0` 的已实现架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
+> 本文是产品与路线规划；`v0.6.1` 的已实现架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
 > 构建与使用方式见项目根 [`README.md`](../README.md)。
 
 ## 1. 产品定义

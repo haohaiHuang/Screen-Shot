@@ -194,12 +194,16 @@ public final class VisionStitcher {
     public var maxTotalHeight = 40000
     /// 预览画布宽度（像素）
     public var previewWidth = 480
-    /// 至少裁掉的视口底部安全区。浏览器左下链接预览等临时固定层通常贴在底边，
-    /// 它们不一定横跨整行，无法由静态行测量可靠识别。应用层可设置 24~40px；
-    /// 核心算法默认 0，保持纯图像序列的完整视口。
+    /// 在实测静态底栏之上额外裁掉的安全区。浏览器链接预览、悬浮按钮和渐变层不一定
+    /// 横跨整行，无法由连续静态行测量可靠识别；核心算法默认 0，保持纯图像序列完整。
     public var bottomSafetyInset = 0
     /// 是否自动裁掉不随页面滚动的左右固定栏（浏览器侧栏/窗口边框）。
     public var cropsStaticSides = false
+    /// 最终长图是否恢复原窗口宽度，并把首帧左右固定栏各保留一次。
+    /// 中间滚动区域仍单独配准，避免固定栏随每个 strip 重复出现。
+    public var preservesStaticSides = false
+    /// 静态栏检测边界向外回退的像素数，给滚动内容保留少量横向余量。
+    public var staticSideContentPadding = 0
     /// 小于该宽度的静态边缘保留，避免把 1~4px 的普通内容边线误裁掉。
     public var minimumStaticSideWidth = 8
     /// 首次滚动达到该位移后再锁定裁剪几何；过小位移不足以区分静态栏与滚动内容。
@@ -212,6 +216,7 @@ public final class VisionStitcher {
     private var cropRight = 0
     private var geometryLocked = false
     private var initialHeight = 0
+    private var fullInitialFrame: CGImage?
 
     // 全分辨率画布：内容顶对齐（CG 坐标原点在左下，顶部 = 高 y 处）
     private var canvas: CGContext?
@@ -242,6 +247,7 @@ public final class VisionStitcher {
     public func appendFrame(_ frame: CGImage) throws -> StitchEvent {
         guard let storedPrevious = lastFrame else {
             sourceWidth = frame.width
+            fullInitialFrame = frame
             startSession(with: frame)
             return .firstFrame(height: frame.height)
         }
@@ -249,6 +255,7 @@ public final class VisionStitcher {
         if frame.width != sourceWidth {
             reset()
             sourceWidth = frame.width
+            fullInitialFrame = frame
             startSession(with: frame)
             return .firstFrame(height: frame.height)
         }
@@ -286,11 +293,15 @@ public final class VisionStitcher {
                     previous: previous,
                     current: current,
                     dy: Int(m.dy.rounded()),
-                    maxWidth: frame.width / 3
+                    // 多栏阅读器的固定导航区可能超过窗口 1/3；允许检测到半屏，
+                    // 实际边界仍由“滚动对齐优于同坐标”首次成立的位置决定。
+                    maxWidth: frame.width / 2
                 )
                 : (left: 0, right: 0)
-            cropLeft = sides.left >= minimumStaticSideWidth ? sides.left : 0
-            cropRight = sides.right >= minimumStaticSideWidth ? sides.right : 0
+            let detectedLeft = sides.left >= minimumStaticSideWidth ? sides.left : 0
+            let detectedRight = sides.right >= minimumStaticSideWidth ? sides.right : 0
+            cropLeft = max(0, detectedLeft - staticSideContentPadding)
+            cropRight = max(0, detectedRight - staticSideContentPadding)
             guard cropLeft + cropRight < frame.width,
                   let croppedPrevious = cropSides(previous),
                   let croppedCurrent = cropSides(current) else {
@@ -374,7 +385,10 @@ public final class VisionStitcher {
 
     /// 当前拼出的长图（无任何帧时为 nil）。一次性拷贝，长图时开销大，仅结束时调用
     public func stitchedImage() -> CGImage? {
-        cropUsed(from: canvas, capacity: capacity, used: usedHeight)
+        guard let stitched = cropUsed(from: canvas, capacity: capacity, used: usedHeight) else {
+            return nil
+        }
+        return composeWithStaticSides(stitched) ?? stitched
     }
 
     /// 小尺寸预览图（廉价，可随帧刷新）
@@ -397,6 +411,7 @@ public final class VisionStitcher {
         cropRight = 0
         geometryLocked = false
         initialHeight = 0
+        fullInitialFrame = nil
         segmentCount = 0
     }
 
@@ -437,7 +452,148 @@ public final class VisionStitcher {
     }
 
     private func effectiveBottomInset(measured: Int, frameHeight: Int) -> Int {
-        min(max(measured, bottomSafetyInset), frameHeight / 4)
+        min(measured + bottomSafetyInset, frameHeight / 4)
+    }
+
+    /// 中间滚动区域拼接完成后，再恢复首帧固定侧栏。侧栏只画在长图顶部一次；
+    /// 其下方用首帧中最平整的一行延展背景，避免图标和文字随滚动条带重复。
+    private func composeWithStaticSides(_ stitched: CGImage) -> CGImage? {
+        guard preservesStaticSides,
+              geometryLocked,
+              stitched.width < sourceWidth,
+              stitched.width == sourceWidth - cropLeft - cropRight,
+              let fullInitialFrame,
+              let context = Self.makeCanvas(
+                  width: sourceWidth,
+                  capacity: stitched.height,
+                  like: fullInitialFrame
+              ) else {
+            return nil
+        }
+
+        drawSideBackdrop(
+            from: fullInitialFrame,
+            x: 0,
+            width: cropLeft,
+            outputHeight: stitched.height,
+            in: context
+        )
+        drawSideBackdrop(
+            from: fullInitialFrame,
+            x: sourceWidth - cropRight,
+            width: cropRight,
+            outputHeight: stitched.height,
+            in: context
+        )
+
+        // 与中间首屏使用同一有效高度；原始帧底部还包含窗口圆角/底栏，
+        // 若侧栏按原始帧高保留，这些黑色圆角会落到首屏与第二屏的接缝处。
+        let sideHeight = min(initialHeight, stitched.height)
+        if cropLeft > 0,
+           let left = fullInitialFrame.cropping(
+               to: CGRect(x: 0, y: 0, width: cropLeft, height: sideHeight)
+           ) {
+            context.draw(
+                left,
+                in: CGRect(
+                    x: 0,
+                    y: stitched.height - sideHeight,
+                    width: cropLeft,
+                    height: sideHeight
+                )
+            )
+        }
+        if cropRight > 0,
+           let right = fullInitialFrame.cropping(
+               to: CGRect(
+                   x: sourceWidth - cropRight,
+                   y: 0,
+                   width: cropRight,
+                   height: sideHeight
+               )
+           ) {
+            context.draw(
+                right,
+                in: CGRect(
+                    x: sourceWidth - cropRight,
+                    y: stitched.height - sideHeight,
+                    width: cropRight,
+                    height: sideHeight
+                )
+            )
+        }
+
+        context.draw(
+            stitched,
+            in: CGRect(
+                x: cropLeft,
+                y: 0,
+                width: stitched.width,
+                height: stitched.height
+            )
+        )
+        return context.makeImage()
+    }
+
+    private func drawSideBackdrop(
+        from frame: CGImage,
+        x: Int,
+        width: Int,
+        outputHeight: Int,
+        in context: CGContext
+    ) {
+        guard width > 0,
+              let pixels = TranslationMeasurer.tightPixels(frame) else { return }
+        let row = quietestRow(
+            in: pixels,
+            frameWidth: frame.width,
+            frameHeight: frame.height,
+            x: x,
+            width: width
+        )
+        guard let strip = frame.cropping(
+            to: CGRect(x: x, y: row, width: width, height: 1)
+        ) else {
+            return
+        }
+        context.draw(
+            strip,
+            in: CGRect(x: x, y: 0, width: width, height: outputHeight)
+        )
+    }
+
+    private func quietestRow(
+        in pixels: Data,
+        frameWidth: Int,
+        frameHeight: Int,
+        x: Int,
+        width: Int
+    ) -> Int {
+        let bytesPerRow = frameWidth * 4
+        let startY = frameHeight / 10
+        let endY = max(startY + 1, frameHeight * 9 / 10)
+        var bestRow = startY
+        var bestScore = Int.max
+
+        pixels.withUnsafeBytes { buffer in
+            guard let bytes = buffer.bindMemory(to: UInt8.self).baseAddress else { return }
+            for y in startY..<endY {
+                var score = 0
+                let rowOffset = y * bytesPerRow
+                for column in stride(from: x + 4, to: x + width, by: 4) {
+                    let current = rowOffset + column * 4
+                    let previous = current - 16
+                    for channel in 0..<3 {
+                        score += abs(Int(bytes[current + channel]) - Int(bytes[previous + channel]))
+                    }
+                }
+                if score < bestScore {
+                    bestScore = score
+                    bestRow = y
+                }
+            }
+        }
+        return bestRow
     }
 
     // MARK: - 画布管理

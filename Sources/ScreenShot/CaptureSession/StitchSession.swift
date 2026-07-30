@@ -30,10 +30,13 @@ final class StitchSession: ObservableObject {
     let window: WindowInfo
     private let stitcher: VisionStitcher = {
         let stitcher = VisionStitcher()
-        // 浏览器侧栏/窗口边框不会随页面滚动；底部还可能出现链接预览等临时固定层。
-        // 自动裁侧栏，并留出小幅底部安全区，避免这些 UI 被每个 strip 反复拼入。
+        // 浏览器侧栏/窗口边框不会随页面滚动；静态底栏上方还可能有链接预览、悬浮按钮
+        // 或渐变层。中间区域单独拼接，最终恢复完整窗口宽度且侧栏只保留一次；
+        // 在实测底栏之上额外留出安全区。
         stitcher.cropsStaticSides = true
-        stitcher.bottomSafetyInset = 32
+        stitcher.preservesStaticSides = true
+        stitcher.staticSideContentPadding = 24
+        stitcher.bottomSafetyInset = 72
         return stitcher
     }()
     private let capture = FrameCapture()
