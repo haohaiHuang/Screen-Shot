@@ -2,6 +2,9 @@
 
 > macOS 任意应用窗口长截屏（滚动截屏）工具
 > 版本：v0.3 规划稿 · 2026-07-28（Vision 主引擎 + Ollama 可选增强，经用户确认）
+>
+> 本文是产品与路线规划；`v0.5.0` 的已实现架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
+> 构建与使用方式见项目根 [`README.md`](../README.md)。
 
 ## 1. 产品定义
 
@@ -34,7 +37,7 @@
 | 拼接主引擎 | **Vision**（`VNTranslationalImageRegistrationRequest`） | 像素级几何测量是它的设计场景：亚像素精度、毫秒级、确定性、零外部依赖 |
 | 语义增强（可选） | **本地 Ollama 视觉模型** | 仅做语义层校验（重复纹理歧义、到底检测），用户可开关，缺席时静默降级 |
 | 滚动注入 | CGEvent（辅助功能权限，后续里程碑） | 自动滚动模式的通用手段 |
-| 构建 | **SwiftPM**（开发期）→ .app 打包脚本（发布期） | 本机无完整 Xcode；SwiftPM + CLT 即可 `swift build/run/test` |
+| 构建 | **SwiftPM**（开发期）→ .app 打包脚本（发布期） | 本机无完整 Xcode；SwiftPM + CLT 即可 `swift build` / `swift run` |
 
 ### 拼接架构：Vision 主引擎 + Ollama 可选增强
 
@@ -108,7 +111,7 @@ ScreenShot (SwiftPM package)
 
 ## 6. 验证约定
 
-- 每次会话开始运行 `./init.sh`（含 `swift build` / `swift test`）
+- 每次会话开始运行 `./init.sh`（含 `swift build` / `swift run StitchingTests`）
 - 拼接正确性以合成图像序列的单元测试为主要证据，真机手动验证为辅
 - Ollama 增强的测试须覆盖「服务可达」与「服务不可达」两种路径（mock HTTP）
 - 完成功能必须更新 `feature_list.json` 的 evidence 字段

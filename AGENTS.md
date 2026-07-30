@@ -7,8 +7,8 @@ Project harness for reliable agent-assisted development.
 - **Product**: macOS 长截屏（滚动截屏）工具 — Screen-Shot
 - **Platform**: macOS 26+ 原生桌面应用（普通窗口形态，Liquid Glass 风格）
 - **Tech stack**: Swift 6 + SwiftUI + ScreenCaptureKit；拼接 = Vision 配准（主引擎）+ 本地 Ollama 视觉模型（可选语义增强，默认关闭）；SwiftPM 构建
-- **规划文档**: `docs/PLAN.md`（先读它再动手）
-- **Current phase**: 规划已完成，从 `feature_list.json` 的 feat-002 开始实现
+- **文档**: `README.md`（使用）· `docs/PLAN.md`（路线）· `docs/ARCHITECTURE.md`（当前实现）
+- **Current phase**: v0.5.0 / M6 已完成；下一项是 `feature_list.json` 的 feat-008（M7 剪贴板导出），M5 可选增强延后
 
 ## Startup Workflow
 

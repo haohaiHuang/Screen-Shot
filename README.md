@@ -1,0 +1,88 @@
+# Screen-Shot
+
+macOS 26+ 原生长截屏工具。选择任意可见应用窗口后，手动滚动内容，应用通过
+ScreenCaptureKit 捕获帧流，并使用 Vision 配准实时拼接成长图。
+
+当前版本为 `v0.5.0`。已经支持窗口选择、Retina 捕获、实时拼接预览和 PNG 保存；
+剪贴板复制、Ollama 可选增强及完整异常处理仍在后续里程碑中。
+
+## 环境要求
+
+- macOS 26+
+- Apple Swift 6.2+（Command Line Tools 即可）
+- 屏幕录制权限
+
+完整 Xcode 不是当前 SwiftPM 开发流程的必需项。项目使用无框架断言 runner，
+因为仅安装 Command Line Tools 时没有 XCTest / swift-testing 模块。
+
+## 构建与运行
+
+```bash
+./init.sh
+swift run ScreenShot
+```
+
+`./init.sh` 是标准验证入口，会执行构建和 `StitchingTests`。由于包内有多个
+executable target，启动应用时必须明确写 `swift run ScreenShot`。
+
+首次捕获窗口时，macOS 会请求屏幕录制权限。授权后若窗口列表或缩略图仍为空，
+请重新启动应用。
+
+## 使用流程
+
+1. 启动应用并刷新窗口列表。
+2. 选择目标窗口，点击“开始截屏”。
+3. 在目标窗口中手动向下滚动；应用实时显示长图预览和拼接统计。
+4. 点击“结束截屏”。
+5. 点击“保存 PNG…”选择输出位置。
+
+拼接会保留一次顶部窗口栏，并自动裁掉不随内容滚动的左右侧栏、窗口边框和底部
+固定层，避免浏览器链接预览或圆角在每道接缝重复。
+
+## 调试与帧重放
+
+启用逐帧转储：
+
+```bash
+SCREENSHOT_DEBUG_DUMP=1 swift run ScreenShot
+```
+
+应用会在桌面创建 `ScreenShot-Debug-HHmmss/`，其中包含每帧 PNG 和 `log.txt`。
+这些目录不属于项目源码，完成诊断后可以删除。
+
+重放一次真实捕获：
+
+```bash
+STITCH_REPLAY_DIR="$HOME/Desktop/ScreenShot-Debug-HHmmss" \
+STITCH_REPLAY_OUTPUT="/tmp/ScreenShot-Replay.png" \
+swift run StitchingTests
+```
+
+未设置 `STITCH_REPLAY_OUTPUT` 时，默认输出到 `/tmp/ScreenShot-Replay.png`。
+
+## 项目结构
+
+```text
+Sources/ScreenShot/
+├── WindowPicker/       窗口枚举、缩略图和选择 UI
+├── Capture/            单窗口静态捕获与 PNG 保存
+├── CaptureEngine/      SCStream 实时帧流
+└── CaptureSession/     捕获状态机和实时预览
+Sources/Stitching/      Vision 配准与增量长图画布
+Tests/StitchingTests/   合成序列测试和可选真机帧重放
+```
+
+## 文档
+
+- [项目规划](docs/PLAN.md)：产品范围、技术选型和路线图
+- [当前架构](docs/ARCHITECTURE.md)：已实现的数据流、拼接算法和约束
+- [版本记录](CHANGELOG.md)
+- [会话交接](session-handoff.md)
+
+## 当前限制
+
+- 仅支持手动向下滚动。
+- 长图高度上限为 40,000px。
+- 捕获会话使用 32px 底部安全区规避浏览器临时固定层，因此页面绝对底部可能少约
+  32px；后续里程碑将评估安全追加最后帧尾部。
+- 剪贴板复制尚未实现。
