@@ -52,9 +52,9 @@
       "id": "feat-007",
       "name": "M6 实时拼接预览",
       "description": "手动滚动实时拼接预览，当前引擎状态（Ollama/Vision 回退）在 UI 可见",
-      "dependencies": ["feat-006"],
-      "status": "in-progress",
-      "evidence": "SCStream 帧流 + StitchSession + 实时预览 UI 已落地；真机验收三大问题已修其二（卡死→增量画布+小预览图；无保存→保存 PNG 按钮），横纹根因确诊（窗口底部静态边距被全帧平移模型反复拼入）并已实施修复（measureStaticBottom 实测边距 + strip 取边距之上 + verifyOverlap 校验）。test 1-6 PASS；test 7（边距用例）RED：合成均匀灰边距无纹理致 Vision 配准失效（纯内容对照帧测量正常、verifyOverlap 证实内容平移正确），明日给边距加微纹理复测。详见 progress.md 2026-07-29 M6 条目"
+      "dependencies": ["feat-005"],
+      "status": "done",
+      "evidence": "SCStream 帧流、StitchSession、实时预览与 PNG 保存已落地。修复增量画布性能、首帧底框导致的首接缝断层、底部静态边距反复拼入、边距高估，以及固定浏览器侧栏/链接预览/两侧圆角重复；应用会话启用自动侧栏裁剪与 32px 底部安全区。./init.sh 全绿。用户 2026-07-30 用新二进制真机生成 Tabbit浏览器 VoltAgent 长图.png（1569×1889）；视觉检查接缝连续且固定 UI 无重复。对应 ScreenShot-Debug-135316 的 125 帧离线重放输出尺寸相同并与保存图逐像素完全一致。M5 为可选增强，按既定顺序延后，不再作为 M6 阻塞依赖。"
     },
     {
       "id": "feat-008",

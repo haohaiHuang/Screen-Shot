@@ -77,8 +77,9 @@ public enum TranslationMeasurer {
     /// 背景：Arc 系浏览器等窗口的 webview 是内嵌卡片，窗口底部有一圈不随内容滚动的
     /// 静态边距/圆角；若把「帧底部 dy 行」当新内容，静态边距会被反复拼进长图（横纹），
     /// 真正的内容行被切走。拼接应取静态边距之上的 dy 行。
-    /// 纯白/纯色的内容行也可能被判为静态，但只要逐对帧测量口径一致，
-    /// 接缝位置随之平移，不影响连续性；maxHeight 封顶防极端情况。
+    /// 注意：返回值恒 ≥ 真实边距——边距上方的均匀内容行（白色段落间距等）若在两帧
+    /// 同坐标上恰好相近，也会被计入（真机实测单对值 8~53 波动）。调用方若用于接缝
+    /// 定位，须自行做跨对稳定化（VisionStitcher 取历史最小值）；maxHeight 封顶防极端。
     public static func measureStaticBottom(previous: CGImage, current: CGImage, maxHeight: Int, tolerance: Double = 8) -> Int {
         guard previous.width == current.width, previous.height == current.height,
               let prevData = tightPixels(previous),
@@ -100,6 +101,47 @@ public enum TranslationMeasurer {
             margin += 1
         }
         return margin
+    }
+
+    /// 实测左/右静态列宽：比较「同屏坐标误差」与「按 dy 对齐后的滚动误差」。
+    /// 固定侧栏/窗口边框在同屏坐标更稳定；滚动内容在 previous[y+dy] 与 current[y]
+    /// 更一致。只从两侧向内取连续静态列，避免把页面内部固定元素误当作窗口边框。
+    public static func measureStaticSides(
+        previous: CGImage,
+        current: CGImage,
+        dy: Int,
+        maxWidth: Int,
+        motionAdvantage: Double = 1
+    ) -> (left: Int, right: Int) {
+        guard dy > 0, dy < previous.height,
+              previous.width == current.width, previous.height == current.height,
+              let prevData = tightPixels(previous),
+              let currData = tightPixels(current) else { return (0, 0) }
+        let width = previous.width, height = previous.height
+        let bpr = width * 4
+        func columnStatic(_ x: Int) -> Bool {
+            var staticError = 0.0
+            var motionError = 0.0
+            var count = 0
+            for y in stride(from: 0, to: height - dy, by: 8) {
+                let currentIndex = y * bpr + x * 4
+                let staticIndex = y * bpr + x * 4
+                let motionIndex = (y + dy) * bpr + x * 4
+                for ch in 0..<3 {
+                    staticError += abs(Double(prevData[staticIndex + ch]) - Double(currData[currentIndex + ch]))
+                    motionError += abs(Double(prevData[motionIndex + ch]) - Double(currData[currentIndex + ch]))
+                    count += 1
+                }
+            }
+            guard count > 0 else { return false }
+            // 只有滚动对齐明显更好时才认定为内容列；空白/低纹理列宁可随固定栏裁掉。
+            return motionError / Double(count) + motionAdvantage >= staticError / Double(count)
+        }
+        var left = 0
+        while left < min(maxWidth, width), columnStatic(left) { left += 1 }
+        var right = 0
+        while right < min(maxWidth, width - left), columnStatic(width - 1 - right) { right += 1 }
+        return (left, right)
     }
 
     /// 把图像绘制到紧凑 RGBA 缓冲（消除裁剪共享缓冲/颜色布局差异）
@@ -152,9 +194,24 @@ public final class VisionStitcher {
     public var maxTotalHeight = 40000
     /// 预览画布宽度（像素）
     public var previewWidth = 480
+    /// 至少裁掉的视口底部安全区。浏览器左下链接预览等临时固定层通常贴在底边，
+    /// 它们不一定横跨整行，无法由静态行测量可靠识别。应用层可设置 24~40px；
+    /// 核心算法默认 0，保持纯图像序列的完整视口。
+    public var bottomSafetyInset = 0
+    /// 是否自动裁掉不随页面滚动的左右固定栏（浏览器侧栏/窗口边框）。
+    public var cropsStaticSides = false
+    /// 小于该宽度的静态边缘保留，避免把 1~4px 的普通内容边线误裁掉。
+    public var minimumStaticSideWidth = 8
+    /// 首次滚动达到该位移后再锁定裁剪几何；过小位移不足以区分静态栏与滚动内容。
+    public var geometryCalibrationMinShift = 8.0
 
     private var lastFrame: CGImage?
     private var width = 0
+    private var sourceWidth = 0
+    private var cropLeft = 0
+    private var cropRight = 0
+    private var geometryLocked = false
+    private var initialHeight = 0
 
     // 全分辨率画布：内容顶对齐（CG 坐标原点在左下，顶部 = 高 y 处）
     private var canvas: CGContext?
@@ -170,6 +227,12 @@ public final class VisionStitcher {
     /// 累计亚像素位移：逐缝取整会随机游走漂移，累计后取整则总长始终贴近真实位移
     private var cumulativeShift = 0.0
 
+    /// 会话级稳定边距（历史最小值）。单对实测值恒 ≥ 真实边距——边距行像素严格静止
+    /// 必然被计入，而上方均匀内容行（白色段落间距等）可能被 coincidentally 判为静态
+    /// 造成高估（真机实测单对值在 8~53 间波动）；取最小值即收敛到真实边距。
+    /// 高估会让 strip 起点上移：接缝处重复已拼行、漏掉真正的新行（鬼影/重复行根因）
+    private var stableMargin: Int?
+
     public private(set) var segmentCount = 0
     public var frameCount: Int { segmentCount }
 
@@ -177,12 +240,29 @@ public final class VisionStitcher {
 
     /// 送入一帧；返回本次处理结果
     public func appendFrame(_ frame: CGImage) throws -> StitchEvent {
-        guard let previous = lastFrame, previous.width == frame.width else {
+        guard let storedPrevious = lastFrame else {
+            sourceWidth = frame.width
             startSession(with: frame)
             return .firstFrame(height: frame.height)
         }
 
-        let m = try TranslationMeasurer.measure(previous: previous, current: frame)
+        if frame.width != sourceWidth {
+            reset()
+            sourceWidth = frame.width
+            startSession(with: frame)
+            return .firstFrame(height: frame.height)
+        }
+
+        var current = frame
+        var previous = storedPrevious
+        if geometryLocked {
+            guard let cropped = cropSides(frame) else {
+                throw StitchError.registrationFailed
+            }
+            current = cropped
+        }
+
+        var m = try measureWithBottomCompensation(previous: previous, current: current)
 
         guard m.dy >= minShift else {
             return .discarded(dy: m.dy)
@@ -196,29 +276,89 @@ public final class VisionStitcher {
             return .lowConfidence(dy: m.dy, confidence: m.confidence)
         }
 
+        if !geometryLocked {
+            // 小位移时保留首帧为锚，等累计滚动足够后一次性确定真实内容宽度。
+            guard m.dy >= geometryCalibrationMinShift else {
+                return .discarded(dy: m.dy)
+            }
+            let sides = cropsStaticSides
+                ? TranslationMeasurer.measureStaticSides(
+                    previous: previous,
+                    current: current,
+                    dy: Int(m.dy.rounded()),
+                    maxWidth: frame.width / 3
+                )
+                : (left: 0, right: 0)
+            cropLeft = sides.left >= minimumStaticSideWidth ? sides.left : 0
+            cropRight = sides.right >= minimumStaticSideWidth ? sides.right : 0
+            guard cropLeft + cropRight < frame.width,
+                  let croppedPrevious = cropSides(previous),
+                  let croppedCurrent = cropSides(current) else {
+                throw StitchError.registrationFailed
+            }
+
+            let measured = TranslationMeasurer.measureStaticBottom(
+                previous: croppedPrevious,
+                current: croppedCurrent,
+                maxHeight: croppedCurrent.height / 4
+            )
+            stableMargin = measured
+            let initialBottom = effectiveBottomInset(measured: measured, frameHeight: croppedPrevious.height)
+            guard let initial = croppedPrevious.cropping(
+                to: CGRect(
+                    x: 0,
+                    y: 0,
+                    width: croppedPrevious.width,
+                    height: croppedPrevious.height - initialBottom
+                )
+            ) else {
+                throw StitchError.registrationFailed
+            }
+
+            // 首帧之前已作为临时预览绘制；几何锁定后用同一裁剪口径重建，
+            // 避免首屏末尾残留浏览器底框，而后续 strip 已裁边造成第一道断层。
+            startSession(with: initial)
+            initialHeight = initial.height
+            geometryLocked = true
+            previous = croppedPrevious
+            current = croppedCurrent
+            lastFrame = croppedPrevious
+            m = try measureWithBottomCompensation(previous: previous, current: current)
+            guard m.dy >= minShift, m.dy < Double(current.height) * 0.95 else {
+                return .discarded(dy: m.dy)
+            }
+            guard m.confidence >= confidenceThreshold else {
+                return .lowConfidence(dy: m.dy, confidence: m.confidence)
+            }
+        }
+
         // 亚像素累计：总长 = 首帧高 + round(累计位移)，每缝误差 ≤0.5px 且不漂移
         let proposedCumulative = cumulativeShift + m.dy
-        let newPixels = Int((Double(frame.height) + proposedCumulative).rounded()) - usedHeight
+        let newPixels = Int((Double(initialHeight) + proposedCumulative).rounded()) - usedHeight
         guard newPixels >= 1 else {
             return .discarded(dy: m.dy)
         }
         guard usedHeight + newPixels <= maxTotalHeight else {
             return .limitReached(totalHeight: usedHeight)
         }
-        guard TranslationMeasurer.verifyOverlap(previous: previous, current: frame, dy: newPixels) else {
+        guard TranslationMeasurer.verifyOverlap(previous: previous, current: current, dy: newPixels) else {
             return .verificationFailed(dy: m.dy)
         }
 
         // 新内容 = 底部静态边距之上的 newPixels 行（边距不随内容滚动，取帧底会重复拼入）
-        let staticBottom = TranslationMeasurer.measureStaticBottom(
-            previous: previous, current: frame, maxHeight: frame.height / 4
+        // 边距取会话稳定值（历史最小）：单对实测可能被均匀内容行高估，直接用会错位接缝
+        let measured = TranslationMeasurer.measureStaticBottom(
+            previous: previous, current: current, maxHeight: current.height / 4
         )
-        let stripTop = frame.height - staticBottom - newPixels
+        let stableMeasured = min(stableMargin ?? measured, measured)
+        stableMargin = stableMeasured
+        let staticBottom = effectiveBottomInset(measured: stableMeasured, frameHeight: current.height)
+        let stripTop = current.height - staticBottom - newPixels
         guard stripTop >= 0 else {
             return .discarded(dy: m.dy)
         }
-        let stripRect = CGRect(x: 0, y: stripTop, width: frame.width, height: newPixels)
-        guard let strip = frame.cropping(to: stripRect) else {
+        let stripRect = CGRect(x: 0, y: stripTop, width: current.width, height: newPixels)
+        guard let strip = current.cropping(to: stripRect) else {
             throw StitchError.registrationFailed
         }
         growIfNeeded(additionalHeight: newPixels)
@@ -227,7 +367,7 @@ public final class VisionStitcher {
         previewUsed += previewHeight(for: newPixels)
 
         cumulativeShift = proposedCumulative
-        lastFrame = frame
+        lastFrame = current
         segmentCount += 1
         return .appended(newPixels: newPixels, confidence: m.confidence)
     }
@@ -251,13 +391,60 @@ public final class VisionStitcher {
         usedHeight = 0
         previewUsed = 0
         cumulativeShift = 0
+        stableMargin = nil
+        sourceWidth = 0
+        cropLeft = 0
+        cropRight = 0
+        geometryLocked = false
+        initialHeight = 0
         segmentCount = 0
+    }
+
+    private func measureWithBottomCompensation(previous: CGImage, current: CGImage) throws -> ShiftMeasurement {
+        var measurement = try TranslationMeasurer.measure(previous: previous, current: current)
+        // 底部静态边距（窗口圆角/卡片外边距）可能让整帧相位相关锁到 dy≈0。
+        if measurement.dy < minShift {
+            let staticBottom = TranslationMeasurer.measureStaticBottom(
+                previous: previous,
+                current: current,
+                maxHeight: current.height / 4
+            )
+            if staticBottom > 0 {
+                let contentRect = CGRect(
+                    x: 0,
+                    y: 0,
+                    width: current.width,
+                    height: current.height - staticBottom
+                )
+                if let p = previous.cropping(to: contentRect),
+                   let c = current.cropping(to: contentRect) {
+                    measurement = try TranslationMeasurer.measure(previous: p, current: c)
+                }
+            }
+        }
+        return measurement
+    }
+
+    private func cropSides(_ frame: CGImage) -> CGImage? {
+        frame.cropping(
+            to: CGRect(
+                x: cropLeft,
+                y: 0,
+                width: frame.width - cropLeft - cropRight,
+                height: frame.height
+            )
+        )
+    }
+
+    private func effectiveBottomInset(measured: Int, frameHeight: Int) -> Int {
+        min(max(measured, bottomSafetyInset), frameHeight / 4)
     }
 
     // MARK: - 画布管理
 
     private func startSession(with frame: CGImage) {
         width = frame.width
+        initialHeight = frame.height
         capacity = max(frame.height * 2, 4096)
         canvas = Self.makeCanvas(width: width, capacity: capacity, like: frame)
 
@@ -266,6 +453,11 @@ public final class VisionStitcher {
         previewCapacity = Int((Double(capacity) * previewScale).rounded()) + 1
         previewCanvas = Self.makeCanvas(width: pWidth, capacity: previewCapacity, like: frame)
 
+        // 几何锁定时会用裁过边的首帧重建临时画布；必须先清零旧画布高度，
+        // 否则 appendStrip 会把新首帧向下错放一个旧帧高度。
+        usedHeight = 0
+        previewUsed = 0
+        cumulativeShift = 0
         appendStrip(frame)
         usedHeight = frame.height
         previewUsed = previewHeight(for: frame.height)

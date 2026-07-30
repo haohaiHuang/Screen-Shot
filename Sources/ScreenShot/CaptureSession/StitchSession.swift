@@ -27,7 +27,14 @@ final class StitchSession: ObservableObject {
     let engineName = "Vision 主引擎"
 
     let window: WindowInfo
-    private let stitcher = VisionStitcher()
+    private let stitcher: VisionStitcher = {
+        let stitcher = VisionStitcher()
+        // 浏览器侧栏/窗口边框不会随页面滚动；底部还可能出现链接预览等临时固定层。
+        // 自动裁侧栏，并留出小幅底部安全区，避免这些 UI 被每个 strip 反复拼入。
+        stitcher.cropsStaticSides = true
+        stitcher.bottomSafetyInset = 32
+        return stitcher
+    }()
     private let capture = FrameCapture()
     /// 结束后缓存的全分辨率长图
     private var finalImage: CGImage?
