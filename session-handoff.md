@@ -2,10 +2,10 @@
 
 ## Current Objective
 
-- Product: macOS 任意窗口长截屏工具（规划见 `docs/PLAN.md` v0.3）
-- Current status: M1~M4、M6~M8 已完成；M5 Ollama 可选增强延后
+- Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`）
+- Current status: M1~M4、M6~M8 已完成；M5 Ollama 已移出 v0.x
 - Latest milestone: v0.7.0 / M8 稳定性打磨
-- Recommended next task: `feat-010` / M9 动态内容稳定截取
+- Recommended next task: `feat-010` / M9 v0.8.0 产品化收尾
 
 ## M6–M8 Delivered
 
@@ -46,7 +46,7 @@
 
 ## Decisions
 
-- M5 Ollama 是默认关闭的可选增强，不阻塞核心 MVP；M6 直接依赖 M4。
+- M5 Ollama 未实施且已移出 v0.x；作为未来候选能力，不阻塞 M6~M9。
 - 长图保留完整窗口宽度；顶部浏览器栏和左右固定栏只出现一次，其下延展背景。
 - M7 使用独立 `ImageExport` 模块封装 NSPasteboard，现有 PNG 保存路径保持不变。
 - 权限手工重检使用真实 ScreenCaptureKit 枚举，不依赖同进程内可能滞后的 preflight；
@@ -54,7 +54,9 @@
 - 连续 3 帧明确质量失败触发告警；静止帧不误报，成功追加解除，未恢复风险保留到
   结束页。
 - 保存面板出现前同步锁定导出；用户取消不覆盖旧反馈，失败恢复按钮供直接重试。
-- 视频、GIF 和窗口动画的稳定帧采样与动态区域冻结不扩入 M8，独立列为 M9。
+- M 系列只用于 v0.x；M9 对应 v0.8.0 产品化收尾。
+- v1.0 从最终 v0.x 标签创建干净分支，Task 从 `V1-T01` 重新编号。
+- 视频、GIF 和窗口动画的稳定帧采样与动态区域冻结列为 v1.0 `V1-T01` 草案。
 
 ## Known Risks
 
@@ -62,11 +64,13 @@
   已从 M8 排除并保留为独立研究项。
 - 固定侧栏检测在首次累计滚动达到 8px 后锁定，极端低纹理窗口仍需更多真机样本。
 - 播放中的视频、GIF 或大面积动画会破坏刚性平移假设，当前可能造成局部叠影或
-  帧丢弃；M8 只检测并告警，M9 负责稳定帧采样和动态区域单帧冻结。
+  帧丢弃；M8 只检测并告警，后续由 v1.0 `V1-T01` 处理。
 
 ## Next Session Startup
 
 1. 运行 `./init.sh`。
 2. 读取 `feature_list.json`，选择且只实现 `feat-010`。
-3. 先拆分 M9 Task 与验收矩阵，再实现稳定帧采样、动态区域检测和单帧冻结。
-4. 保持普通静态页面、固定栏和多栏页面的既有回归不变。
+3. 先拆分 M9 / v0.8.0 Task：应用图标、稳定身份、Info.plist、标准 `.app` 打包、
+   本地签名和 Finder/权限/截图/导出回归。
+4. M9 完成并标记最终 v0.x 标签后，才创建 v1.0 分支和独立状态表。
+5. v1.0 初始能力草案见 `docs/V1_PLAN.md`，不要在当前分支提前实施。

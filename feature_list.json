@@ -3,10 +3,10 @@
     {
       "id": "feat-001",
       "name": "项目规划文档",
-      "description": "产出 docs/PLAN.md：产品范围、技术选型（Swift 原生 / ScreenCaptureKit / Ollama+Vision 双拼接引擎 / Liquid Glass UI）、架构、里程碑",
+      "description": "产出 docs/PLAN.md：产品范围、技术选型（Swift 原生 / ScreenCaptureKit / Vision 主引擎 / Liquid Glass UI）、架构、里程碑",
       "dependencies": [],
       "status": "done",
-      "evidence": "docs/PLAN.md v0.3 已产出；关键决策经用户确认：任意窗口滚动截屏、Swift 原生普通窗口、Vision 主引擎、Ollama 可选增强、Liquid Glass UI"
+      "evidence": "docs/PLAN.md v0.3 已产出；关键决策经用户确认：任意窗口滚动截屏、Swift 原生普通窗口、Vision 主引擎、Liquid Glass UI。Ollama 曾作为可选增强提案，后续已移出 v0.x。"
     },
     {
       "id": "feat-002",
@@ -42,11 +42,11 @@
     },
     {
       "id": "feat-006",
-      "name": "M5 OllamaClient + OllamaAssistant 可选增强",
-      "description": "localhost:11434 探测、低置信度/到底语义校验、设置开关、缺席静默降级；有无 Ollama 两种路径均有测试",
+      "name": "M5 OllamaClient + OllamaAssistant 可选增强（移出 v0.x）",
+      "description": "原 v0.x 可选增强提案：localhost:11434 探测、低置信度/到底语义校验、设置开关及缺席静默降级；不再属于当前 v0.x 交付范围",
       "dependencies": ["feat-005"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "deferred",
+      "evidence": "M5 未实施且不阻塞 M6~M9。2026-07-31 用户确认 M 系列仅对应 v0.x 开发序列；Ollama 作为未来可选能力移入 docs/V1_PLAN.md 候选清单，不作为 v0.8.0 或 v1.0 核心交付阻塞项。"
     },
     {
       "id": "feat-007",
@@ -54,7 +54,7 @@
       "description": "手动滚动实时拼接预览，Vision 引擎状态与异常计数在 UI 可见",
       "dependencies": ["feat-005"],
       "status": "done",
-      "evidence": "SCStream 帧流、StitchSession、实时预览与 PNG 保存已落地。增量画布、首接缝、底部静态边距及高估、局部固定浮层均有回归。v0.6.1 将实测底栏与 72px 安全区叠加，分离中间滚动区与固定侧栏后恢复原窗口宽度，固定栏只在顶部保留一次并按首屏有效高度排除 macOS 底部圆角；单侧固定区检测范围由 1/3 放宽至 1/2，覆盖多栏阅读器。./init.sh 全绿。用户 2026-07-30 真机验收 ChatGPT、Tabbit QMReader 半屏多栏和大屏幕窗口均通过；QMReader 111 帧重放为 1721×2458，问题栏重复纹理行由 17 组降为 0。M5 为可选增强，按既定顺序延后，不再作为 M6 阻塞依赖。"
+      "evidence": "SCStream 帧流、StitchSession、实时预览与 PNG 保存已落地。增量画布、首接缝、底部静态边距及高估、局部固定浮层均有回归。v0.6.1 将实测底栏与 72px 安全区叠加，分离中间滚动区与固定侧栏后恢复原窗口宽度，固定栏只在顶部保留一次并按首屏有效高度排除 macOS 底部圆角；单侧固定区检测范围由 1/3 放宽至 1/2，覆盖多栏阅读器。./init.sh 全绿。用户 2026-07-30 真机验收 ChatGPT、Tabbit QMReader 半屏多栏和大屏幕窗口均通过；QMReader 111 帧重放为 1721×2458，问题栏重复纹理行由 17 组降为 0。M5 未实施且不作为 M6 阻塞依赖，现已移出 v0.x。"
     },
     {
       "id": "feat-008",
@@ -70,7 +70,7 @@
       "description": "屏幕录制权限引导、捕获生命周期、拼接质量告警、导出错误与状态机完善",
       "dependencies": ["feat-008"],
       "status": "done",
-      "evidence": "M8-T1~T5 已全部完成：捕获生命周期与尺寸变化恢复、屏幕录制权限预检/热恢复、连续拼接质量告警、导出操作状态，以及 v0.7.0 总验收。2026-07-31 ./init.sh 全绿；3,528 帧 Tabbit 真机回放从 1409×611 首屏恢复为 1409×774 长图；用户确认窗口缩放失败后返回、重新开始可正常截屏。视频/GIF/动画的稳定帧采样与动态区域冻结按用户决定转入 M9。",
+      "evidence": "M8-T1~T5 已全部完成：捕获生命周期与尺寸变化恢复、屏幕录制权限预检/热恢复、连续拼接质量告警、导出操作状态，以及 v0.7.0 总验收。2026-07-31 ./init.sh 全绿；3,528 帧 Tabbit 真机回放从 1409×611 首屏恢复为 1409×774 长图；用户确认窗口缩放失败后返回、重新开始可正常截屏。视频/GIF/动画的稳定帧采样与动态区域冻结移入 v1.0 能力规划。",
       "tasks": [
         {
           "id": "M8-T1",
@@ -106,11 +106,11 @@
     },
     {
       "id": "feat-010",
-      "name": "M9 动态内容稳定截取",
-      "description": "滚动停止后的稳定帧采样、视频/GIF/窗口动画区域检测，以及持续动态区域冻结为单帧画面；避免动态内容参与几何配准或在接缝重复",
+      "name": "M9 v0.8.0 产品化收尾",
+      "description": "完成正式应用图标、稳定应用名称与 Bundle ID、Info.plist 和版本元数据、可重复的标准 .app 打包、本地 ad-hoc 签名、Finder 启动及权限/截图/导出回归；形成 v1.0 干净分支的冻结基线",
       "dependencies": ["feat-009"],
       "status": "not-started",
-      "evidence": "2026-07-31 用户确认将窗口动画和视频问题放入 M9；M8/v0.7.0 仅保留检测告警与暂停建议。"
+      "evidence": "2026-07-31 用户确认 M 系列只对应 v0.x 开发序列，M9 用于 v0.8.0 产品化收尾；完成后从最终 v0.x 标签创建干净的 v1.0 分支，并从 V1-T01 重新编号。正式 Developer ID 签名和公证不属于本地 v0.8.0 收尾。"
     }
   ]
 }

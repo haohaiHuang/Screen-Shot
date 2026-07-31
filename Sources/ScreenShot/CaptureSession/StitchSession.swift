@@ -23,7 +23,7 @@ final class StitchSession: ObservableObject {
     @Published private(set) var lastConfidence: Float?
     @Published private(set) var exportOperation = ExportOperationState()
 
-    /// 引擎标识（M5 后可能变为「Vision + Ollama 增强」）
+    /// 引擎标识（未来若启用 Ollama 候选能力，可能变为「Vision + Ollama 增强」）
     let engineName = "Vision 主引擎"
 
     let window: WindowInfo

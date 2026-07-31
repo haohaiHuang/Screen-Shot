@@ -6,9 +6,9 @@ Project harness for reliable agent-assisted development.
 
 - **Product**: macOS 长截屏（滚动截屏）工具 — Screen-Shot
 - **Platform**: macOS 26+ 原生桌面应用（普通窗口形态，Liquid Glass 风格）
-- **Tech stack**: Swift 6 + SwiftUI + ScreenCaptureKit；拼接 = Vision 配准（主引擎）+ 本地 Ollama 视觉模型（可选语义增强，默认关闭）；SwiftPM 构建
-- **文档**: `README.md`（使用）· `docs/PLAN.md`（路线）· `docs/ARCHITECTURE.md`（当前实现）
-- **Current phase**: v0.7.0 / M8 已完成；下一项是 `feat-010`（M9 动态内容稳定截取），M5 可选增强延后
+- **Tech stack**: Swift 6 + SwiftUI + ScreenCaptureKit；拼接 = Vision 配准主引擎；Ollama 仅为未来候选能力；SwiftPM 构建
+- **文档**: `README.md`（使用）· `docs/PLAN.md`（v0.x 路线）· `docs/V1_PLAN.md`（v1.0 草案）· `docs/ARCHITECTURE.md`（当前实现）
+- **Current phase**: v0.7.0 / M8 已完成；下一项是 `feat-010`（M9 v0.8.0 产品化收尾）。M 系列仅用于 v0.x；v1.0 将从最终 v0.x 标签创建干净分支，并从 `V1-T01` 重新编号
 
 ## Startup Workflow
 
@@ -26,6 +26,7 @@ If baseline verification is failing, repair that first before adding new scope.
 ## Working Rules
 
 - **One feature at a time**: Pick exactly one unfinished feature from `feature_list.json`
+- **Deferred is not active**: `deferred` entries preserve history but are not selectable work; only `not-started` / `in-progress` entries belong to the current development sequence
 - **Verification required**: Don't claim done without running verification commands
 - **Update artifacts**: Before ending session, update `progress.md` and `feature_list.json`
 - **Stay in scope**: Don't modify files unrelated to the current feature
