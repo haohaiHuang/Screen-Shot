@@ -3,9 +3,10 @@
 macOS 26+ 原生长截屏工具。选择任意可见应用窗口后，手动滚动内容，应用通过
 ScreenCaptureKit 捕获帧流，并使用 Vision 配准实时拼接成长图。
 
-当前版本为 `v0.7.0`。已经支持窗口选择、Retina 捕获、实时拼接预览、PNG 保存和
-剪贴板复制，并已完成捕获生命周期、权限恢复、拼接质量告警、导出状态及异常恢复
-打磨；Ollama 已移出 v0.x，仅保留为未来候选能力。
+当前稳定版本为 `v0.7.0`，正在进行 `v0.8.0` 产品化收尾。已经支持窗口选择、
+Retina 捕获、实时拼接预览、PNG 保存和剪贴板复制，并已完成捕获生命周期、权限
+恢复、拼接质量告警、导出状态及异常恢复打磨；Ollama 已移出 v0.x，仅保留为未来
+候选能力。
 
 ## 环境要求
 
@@ -25,6 +26,17 @@ swift run ScreenShot
 
 `./init.sh` 是标准验证入口，会执行构建及全部无框架测试 runner。由于包内有多个
 executable target，启动应用时必须明确写 `swift run ScreenShot`。
+
+生成具有稳定应用身份的 Release `.app`：
+
+```bash
+./scripts/package-app.sh
+open .build/app/Screen-Shot.app
+```
+
+标准产物为 `.build/app/Screen-Shot.app`，显示名称为 `Screen-Shot`，Bundle ID
+为 `com.huanghaohai.screenshot`。当前本地版本使用 ad-hoc 签名；Developer ID
+分发签名和公证不属于 v0.8.0 收尾范围。
 
 首次捕获窗口时，macOS 会请求屏幕录制权限。授权后可点击“重新检查状态”直接尝试
 恢复窗口列表；如果系统仍未让当前进程生效，再点击“退出并重新打开”。
@@ -88,6 +100,7 @@ Tests/StitchingTests/   合成序列测试和可选真机帧重放
 ## 文档
 
 - [项目规划](docs/PLAN.md)：产品范围、技术选型和路线图
+- [M9 收尾任务](docs/M9_TASKS.md)：v0.8.0 产品化收尾的执行顺序和验收条件
 - [v1.0 能力规划](docs/V1_PLAN.md)：干净分支、Task 重编号和候选能力边界
 - [当前架构](docs/ARCHITECTURE.md)：已实现的数据流、拼接算法和约束
 - [版本记录](CHANGELOG.md)

@@ -198,3 +198,16 @@
   交接文档注明历史调试目录已清理。
 - `AGENTS.md` 启动清单移除不存在的 `docs/PRODUCT.md` 示例，改为当前实际文档。
 - 唯一 v3 权限测试 App 暂留到 M9 建立正式应用身份；届时再精确清理其独立授权。
+
+## 2026-07-31 — M9-T1 稳定应用身份与标准 `.app` 打包完成
+
+- 冻结面向用户的应用名称 `Screen-Shot`、Bundle ID
+  `com.huanghaohai.screenshot` 和版本 `0.8.0`。
+- 新增 `Packaging/Info.plist`，补齐最低系统版本、工具类分类、Retina 和屏幕录制
+  用途说明等正式元数据。
+- 新增 `scripts/package-app.sh`：执行 Release 构建、标准 bundle 组装、固定
+  designated requirement 的 ad-hoc 签名以及 plist/签名自检，输出固定为
+  `.build/app/Screen-Shot.app`。
+- 连续两次打包均成功；产物通过 `plutil`、`codesign --verify --deep --strict`，
+  `open -n` 启动后正式包内进程存活，验证 Finder 等价启动路径。
+- M9-T1 已完成，下一项为 M9-T2 正式应用图标与展示元数据。

@@ -4,8 +4,8 @@
 
 - Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`）
 - Current status: M1~M4、M6~M8 已完成；M5 Ollama 已移出 v0.x
-- Latest milestone: v0.7.0 / M8 稳定性打磨
-- Recommended next task: `feat-010` / M9 v0.8.0 产品化收尾
+- Latest milestone: M9-T1 稳定应用身份与标准 `.app` 打包完成
+- Recommended next task: `feat-010` / M9-T2 正式应用图标与展示元数据
 
 ## M6–M8 Delivered
 
@@ -43,6 +43,9 @@
 | 导出真机矩阵 | PASS，保存/取消/重复点击/再次保存/剪贴板粘贴 |
 | Tabbit 3,528 帧固定背景重放 | PASS，1409×611 → 1409×774 |
 | 窗口缩放失败后返回重试 | 用户真机 PASS |
+| v0.8.0 标准 `.app` 重复打包 | PASS，固定产物路径和正式 Bundle ID |
+| ad-hoc 签名与 designated requirement | PASS，`com.huanghaohai.screenshot` |
+| Finder 等价启动 | PASS，`open -n` 后正式包内进程存活 |
 
 ## Decisions
 
@@ -55,6 +58,8 @@
   结束页。
 - 保存面板出现前同步锁定导出；用户取消不覆盖旧反馈，失败恢复按钮供直接重试。
 - M 系列只用于 v0.x；M9 对应 v0.8.0 产品化收尾。
+- 正式显示名称为 `Screen-Shot`，Bundle ID 为 `com.huanghaohai.screenshot`；
+  `.build/app/Screen-Shot.app` 是本地标准产物。
 - v1.0 从最终 v0.x 标签创建干净分支，Task 从 `V1-T01` 重新编号。
 - 视频、GIF 和窗口动画的稳定帧采样与动态区域冻结列为 v1.0 `V1-T01` 草案。
 
@@ -71,8 +76,7 @@
 ## Next Session Startup
 
 1. 运行 `./init.sh`。
-2. 读取 `feature_list.json`，选择且只实现 `feat-010`。
-3. 先拆分 M9 / v0.8.0 Task：应用图标、稳定身份、Info.plist、标准 `.app` 打包、
-   本地签名和 Finder/权限/截图/导出回归。
-4. M9 完成并标记最终 v0.x 标签后，才创建 v1.0 分支和独立状态表。
-5. v1.0 初始能力草案见 `docs/V1_PLAN.md`，不要在当前分支提前实施。
+2. 读取 `feature_list.json`，选择且只实现 M9-T2。
+3. 完成正式应用图标、`.icns` 接入及 Finder/Dock/应用窗口展示验证。
+4. M9-T2 完成后进入正式 Bundle ID 的权限、截图和导出真机回归。
+5. M9 完成并标记最终 v0.x 标签后，才创建 v1.0 分支和独立状态表。
