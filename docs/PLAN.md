@@ -3,7 +3,7 @@
 > macOS 任意应用窗口长截屏（滚动截屏）工具
 > 版本：v0.x 路线基准 · 2026-07-31
 >
-> 本文是产品与路线规划；`v0.7.0` 的已实现架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
+> 本文是产品与路线规划；`v0.8.0` 的已实现架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
 > 构建与使用方式见项目根 [`README.md`](../README.md)。
 
 ## 1. 产品定义
@@ -57,7 +57,7 @@
 
 ### 关键权限
 
-- **屏幕录制**（Screen Recording，TCC）：ScreenCaptureKit 必需。开发期对 SwiftPM 二进制逐次授权，发布期 .app + Info.plist `NSScreenCaptureUsageDescription`。
+- **屏幕录制**（Screen Recording，TCC）：ScreenCaptureKit 必需。开发期对 SwiftPM 二进制逐次授权；v0.8.0 使用稳定 Bundle ID 的 `.app` 和 Info.plist `NSScreenCaptureUsageDescription`。
 - **辅助功能**（Accessibility）：仅自动滚动（CGEvent）需要，MVP 暂缓。
 - 若未来实施 Ollama 候选能力，仅访问 `localhost`，无需网络权限声明。
 
@@ -100,12 +100,12 @@ Ollama 语义增强和 CGEvent 自动滚动目前都只是候选能力，不属�
 | M6 拼接预览 | 手动滚动，实时拼接预览，增强状态可见 | 浏览器/文档窗口滚出正确长图 |
 | M7 导出 | 保存 PNG、复制剪贴板 | 导出文件可打开，剪贴板可粘贴 |
 | M8 打磨 | 权限引导、错误处理、状态机完善 | 无权限/异常场景均有明确提示 |
-| M9 v0.8.0 产品化收尾 | 正式图标、稳定应用身份、Info.plist、标准 `.app` 打包、本地签名与启动回归 | Finder 可启动固定身份的应用；权限、截图和导出回归通过；形成最终 v0.x 标签 |
+| M9 v0.8.0 产品化收尾（已完成） | 正式图标、稳定应用身份、Info.plist、标准 `.app` 打包、本地签名与启动回归 | Finder 可启动固定身份的应用；权限、截图和导出回归通过；形成最终 v0.x 标签 |
 
 ### 版本序列与编号边界
 
-- M 系列只用于 v0.x 开发；当前唯一下一项是 M9 / v0.8.0。
-- M9 完成后冻结最终 v0.x 标签，并从该标签创建干净的 v1.0 开发分支。
+- M 系列只用于 v0.x 开发；M9 / v0.8.0 已完成，当前没有未完成的 v0.x 任务。
+- `v0.8.0` 是最终 v0.x 标签；启动 v1.0 时从该标签创建干净开发分支。
 - v1.0 不继承 M 编号，Task 从 `V1-T01` 重新开始；能力范围见
   [`V1_PLAN.md`](V1_PLAN.md)。
 - v1.0 尚未创建分支前，其待办不进入当前 `feature_list.json`。

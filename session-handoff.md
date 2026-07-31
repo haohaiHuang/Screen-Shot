@@ -3,11 +3,12 @@
 ## Current Objective
 
 - Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`）
-- Current status: M1~M4、M6~M8 已完成；M5 Ollama 已移出 v0.x
-- Latest milestone: M9-T2 正式应用图标与展示元数据完成
-- Recommended next task: `feat-010` / M9-T3 稳定权限身份与真机回归
+- Current status: M1~M4、M6~M9 已完成；M5 Ollama 已移出 v0.x
+- Latest milestone: M9 / v0.8.0 产品化收尾完成并冻结
+- Recommended next task: 当前无 v0.x 待办；用户明确启动 v1.0 后，从 `v0.8.0`
+  标签创建干净分支并从 `V1-T01` 重新编号
 
-## M6–M8 Delivered
+## M6–M9 Delivered
 
 - `FrameCapture`：ScreenCaptureKit 单窗口帧流，Retina 全分辨率、串行保序
 - `StitchSession` / `CaptureSessionView`：捕获状态机、实时小图预览、统计、结束与保存 PNG
@@ -20,6 +21,9 @@
 - `ExportOperationState`：保存防重入、取消保留旧结果、保存/复制失败重试和成功元数据
 - 窗口尺寸异常恢复：返回前刷新并替换最新 `WindowInfo`，避免重试复用旧画布
 - 固定背景配准兜底：128px 快筛 + 320px 精测，以运动像素完成首接缝自举
+- `Packaging/Info.plist` 与 `scripts/package-app.sh`：固定 v0.8.0 应用身份、Release
+  `.app` 组装、正式图标、ad-hoc 签名和自检
+- 正式 Bundle ID 权限及核心真机回归通过；旧 v3 测试身份已撤销并移入废纸篓
 
 ## Verification Evidence
 
@@ -48,6 +52,9 @@
 | Finder 等价启动 | PASS，`open -n` 后正式包内进程存活 |
 | 正式图标 16px/32px | PASS，开放交叠双轮廓与接缝可辨 |
 | Finder/Dock 图标解析 | PASS，NSWorkspace 返回正式图标并带系统外缘材质 |
+| 正式 Bundle ID 权限恢复 | 用户真机 PASS，请求、手工检查和重新打开均正常 |
+| 正式应用核心回归 | 用户真机 PASS，窗口选择、长截图、PNG 保存和复制均正常 |
+| v0.8.0 最终打包 | PASS，版本 0.8.0 (8)、唯一正式 App、签名和启动均正确 |
 
 ## Decisions
 
@@ -69,8 +76,6 @@
 
 ## Known Risks
 
-- `.build/m8-permission-manual-refresh-v3/` 中仍保留唯一的临时授权测试 App；M9 建立
-  正式稳定应用身份并通过权限回归后，再精确清理该实例及其独立 TCC 记录。
 - 捕获会话额外 72px 底部安全区会牺牲最后约 72px 的可见尾部；通用恢复风险较高，
   已从 M8 排除并保留为独立研究项。
 - 固定侧栏检测在首次累计滚动达到 8px 后锁定，极端低纹理窗口仍需更多真机样本。
@@ -80,8 +85,7 @@
 ## Next Session Startup
 
 1. 运行 `./init.sh`。
-2. 读取 `feature_list.json`，选择且只实现 M9-T3。
-3. 用正式 Bundle ID 回归权限申请、手工检查和重新打开。
-4. 回归窗口选择、长截图、PNG 保存和剪贴板复制。
-5. 真机矩阵通过后精确清理 M8 遗留 v3 测试身份。
-6. M9 完成并标记最终 v0.x 标签后，才创建 v1.0 分支和独立状态表。
+2. 读取 `feature_list.json`，确认 v0.x Feature 已冻结且没有活动项。
+3. 确认当前起点为 `v0.8.0` 标签，不在 v0.x 上继续添加新功能。
+4. 仅在用户明确启动 v1.0 后，从 `v0.8.0` 创建干净分支。
+5. 在新分支建立独立状态表，并从 `V1-T01` 开始执行。

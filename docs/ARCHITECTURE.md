@@ -1,7 +1,7 @@
 # Screen-Shot 当前架构
 
-本文描述 `v0.7.0 / M8` 已实现的系统。v0.x 后续路线见 [`PLAN.md`](PLAN.md)，
-v1.0 能力草案见 [`V1_PLAN.md`](V1_PLAN.md)。
+本文描述 `v0.8.0 / M9` 冻结的系统。v0.x 路线见 [`PLAN.md`](PLAN.md)，v1.0
+能力草案见 [`V1_PLAN.md`](V1_PLAN.md)。
 
 ## 组件
 
@@ -20,6 +20,8 @@ v1.0 能力草案见 [`V1_PLAN.md`](V1_PLAN.md)。
 | 会话 UI | `Sources/ScreenShot/CaptureSession/CaptureSessionView.swift` | 实时预览、状态和操作按钮 |
 | 拼接引擎 | `Sources/Stitching/VisionStitcher.swift` | 位移测量、校验、裁边与增量画布 |
 | 质量跟踪 | `Sources/Stitching/StitchQualityTracker.swift` | 连续失败、重叠规则和可恢复告警 |
+| 应用元数据 | `Packaging/Info.plist` | 固定显示名称、Bundle ID、版本、图标和权限用途说明 |
+| 标准打包 | `scripts/package-app.sh` | Release 构建、`.app` 组装、ad-hoc 签名和产物自检 |
 
 ## 数据流
 
@@ -168,9 +170,8 @@ SwiftPM 裸可执行方式则提示手工重启。枚举失败和缩略图失败
 - 连续质量失败阈值、成功恢复、静止不误报和 95% 重叠边界
 - 通过环境变量启用的真实帧离线重放
 
-## 尚未实现
+## v1.0 规划与未实现能力
 
-- M9 / v0.8.0：正式应用图标、稳定应用身份、Info.plist、标准 `.app` 打包和本地签名
 - v1.0 `V1-T01`：稳定帧采样，以及视频、GIF 和窗口动画区域的检测与单帧冻结
 - v1.0 `V1-T02`：安全追加底部安全区内的最后页面内容
 - v1.0 `V1-T03`：极端低纹理场景增强

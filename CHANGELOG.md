@@ -5,6 +5,26 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.8.0] - 2026-07-31
+
+### 新增
+
+- 正式应用名称 `Screen-Shot`、稳定 Bundle ID `com.huanghaohai.screenshot` 及
+  v0.8.0 Info.plist 元数据
+- 暖灰低饱和玻璃材质“开放交叠”正式图标，以及可重复生成 PNG / `.icns` 的矢量源
+- 标准 Release `.app` 打包脚本，固定输出 `.build/app/Screen-Shot.app`
+- 本地 ad-hoc 签名、designated requirement、plist 和应用包结构自检
+
+### 验证
+
+- `./init.sh` 全绿：拼接、导出、捕获生命周期和权限 runner 全部通过
+- 标准应用包重复生成、plist、`codesign --verify --deep --strict` 与 Finder 等价
+  启动通过
+- 正式 Bundle ID 下的权限申请、手工检查、重新打开、窗口选择、长截图、PNG 保存
+  和剪贴板复制均通过真机验收
+- Finder/Dock 正确解析正式图标，16px / 32px 小尺寸保持主形可辨
+- 旧 M8 权限测试身份已精确撤销并清理，构建目录仅保留正式应用
+
 ## [0.7.0] - 2026-07-31
 
 ### 新增

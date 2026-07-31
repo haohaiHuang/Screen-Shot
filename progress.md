@@ -236,3 +236,15 @@
   `com.huanghaohai.screenshot.manualrefreshtest.20260731v3` 的屏幕录制授权，
   并将对应测试 App 移入废纸篓；`.build` 中只保留正式应用。
 - M9-T3 已完成，下一项为 M9-T4 v0.8.0 总验收与冻结。
+
+## 2026-07-31 — feat-010 M9 完成（done，v0.8.0）
+
+- 完整 `./init.sh` 四组 runner 全绿；标准打包脚本重新生成 Release `.app`，版本
+  `0.8.0 (8)`、Bundle ID `com.huanghaohai.screenshot` 和正式图标均正确。
+- `plutil`、`codesign --verify --deep --strict`、designated requirement、`.build`
+  唯一正式 App 及 Finder 等价启动检查全部通过。
+- M9-T1～T3 的正式身份、图标、权限、窗口选择、长截图、PNG 保存和剪贴板复制证据
+  全部纳入最终验收；旧 v3 测试身份已撤销并清理。
+- README、架构、路线、CHANGELOG、状态表、AGENTS、规划记录和交接文档统一冻结。
+- `feat-010` 与 M9-T1～T4 全部完成；创建 `v0.8.0` 标签，作为 v1.0 干净分支和
+  `V1-T01` 编号的唯一基线。

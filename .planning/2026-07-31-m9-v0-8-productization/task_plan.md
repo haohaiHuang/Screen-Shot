@@ -4,7 +4,7 @@
 把已经通过功能验收的 Screen-Shot 固化为具有稳定应用身份、正式图标、可重复打包和可回归验证的 v0.8.0 `.app`，并留下可供 v1.0 创建干净分支的冻结基线。
 
 ## Current Phase
-M9-T4 — v0.8.0 总验收与冻结
+M9 / v0.8.0 — completed
 
 ## Tasks
 
@@ -29,11 +29,11 @@ M9-T4 — v0.8.0 总验收与冻结
 - **Status:** completed
 
 ### M9-T4：v0.8.0 总验收与冻结
-- [ ] 运行完整 `./init.sh`、打包校验和差异检查
-- [ ] 更新 README、架构、路线、CHANGELOG、进度与交接文档
-- [ ] 完成中文提交并创建 v0.8.0 标签
-- [ ] 确认工作树干净，记录 v1.0 分支起点
-- **Status:** in_progress
+- [x] 运行完整 `./init.sh`、打包校验和差异检查
+- [x] 更新 README、架构、路线、CHANGELOG、进度与交接文档
+- [x] 完成中文提交并创建 v0.8.0 标签
+- [x] 确认工作树干净，记录 v1.0 分支起点
+- **Status:** completed
 
 ## Decisions Made
 | Decision | Rationale |

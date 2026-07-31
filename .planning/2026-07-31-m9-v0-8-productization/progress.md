@@ -3,7 +3,7 @@
 ## Session: 2026-07-31
 
 ### Current Status
-- **Phase:** M9-T4 - v0.8.0 总验收与冻结
+- **Phase:** M9 / v0.8.0 - completed
 - **Started:** 2026-07-31
 
 ### Actions Taken
@@ -27,6 +27,8 @@
 - 精确重置正式 Bundle ID `com.huanghaohai.screenshot` 的屏幕录制授权并从最终 `.app` 重新启动；用户真机确认权限申请、手工检查和重新打开链路通过。
 - 用户真机确认正式应用的窗口选择、长截图、PNG 保存和剪贴板复制全部通过。
 - 撤销旧 v3 测试身份 `com.huanghaohai.screenshot.manualrefreshtest.20260731v3` 的屏幕录制授权，并将其测试 App 移入废纸篓；`.build` 仅保留正式应用。M9-T3 完成，进入 M9-T4。
+- M9-T4 完整 `./init.sh` 四组 runner 全绿；重新打包后版本为 0.8.0 (8)，plist、签名、designated requirement、唯一正式 App 和 Finder 等价启动全部通过。
+- README、架构、路线、CHANGELOG、状态、项目规则和交接文档已统一冻结；M9 完成，`v0.8.0` 作为 v1.0 干净分支起点。
 
 ### Test Results
 | Test | Expected | Actual | Status |
@@ -41,6 +43,8 @@
 | 正式 Bundle ID 权限恢复 | 请求授权、手工检查和重新打开均可恢复 | 用户真机确认通过 | PASS |
 | 正式应用截图与导出 | 窗口选择、长截图、保存和复制均正常 | 用户真机确认通过 | PASS |
 | 临时权限身份清理 | 仅保留正式 `.app`，旧 v3 授权撤销 | 精确清理完成，测试 App 可从废纸篓恢复 | PASS |
+| M9-T4 最终技术验收 | 构建、测试、打包、签名、身份和启动全部通过 | 0.8.0 (8)，正式 App 数量 1，启动 PID 32497 | PASS |
+| 版本文档一致性 | 所有当前状态指向 v0.8.0 完成 | README、架构、路线、CHANGELOG、状态与交接已同步 | PASS |
 
 ### Errors
 | Error | Resolution |

@@ -37,6 +37,8 @@
 - `NSWorkspace.shared.icon(forFile:)` 读取正式 `.app` 后得到正确的开放交叠图标，系统额外应用了 macOS 外缘高光和圆角材质；Finder/Dock 实际解析路径验证通过。
 - 正式 Bundle ID 的权限申请、手工检查和重新打开已通过真机回归；窗口选择、长截图、PNG 保存与剪贴板复制也全部通过。
 - 旧 v3 测试身份的 ScreenCapture 授权已精确撤销，对应测试 App 已移入废纸篓；`.build` 中只剩 `com.huanghaohai.screenshot` 正式应用。
+- M9-T4 最终重建确认 Info.plist 版本为 0.8.0 (8)，designated requirement 为 `identifier "com.huanghaohai.screenshot"`，`.build` 中 App 数量为 1，Finder 等价启动后正式进程存活。
+- 冻结前状态漂移集中在 README、架构/路线、AGENTS 和 session-handoff；已统一更新为 v0.8.0 完成，并把 `v0.8.0` 标签记录为唯一 v1.0 分支起点。
 
 ## Technical Decisions
 | Decision | Rationale |
