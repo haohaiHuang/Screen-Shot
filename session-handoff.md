@@ -3,9 +3,9 @@
 ## Current Objective
 
 - Product: macOS 任意窗口长截屏工具（规划见 `docs/PLAN.md` v0.3）
-- Current status: M1~M4、M6~M7、M8-T1~T2 已完成；M5 Ollama 可选增强延后
-- Latest milestone: v0.6.1 + M8-T2 权限预检与恢复
-- Recommended next task: M8-T3 拼接质量与动态内容告警
+- Current status: M1~M4、M6~M7、M8-T1~T3 已完成；M5 Ollama 可选增强延后
+- Latest milestone: v0.6.1 + M8-T3 拼接质量与动态内容告警
+- Recommended next task: M8-T4 导出操作状态与错误反馈
 
 ## M6–M8 Delivered
 
@@ -35,6 +35,7 @@
 | `CaptureLifecycleTests` | PASS，21 项断言 |
 | `CapturePermissionTests` | PASS，30 项断言 |
 | 权限真机矩阵 | PASS，未授权、授权后手工恢复、自重启兜底 |
+| 动态内容质量告警 | PASS，最大连续失败 79 帧，结束页 AX 告警可见 |
 
 ## Decisions
 
@@ -43,6 +44,8 @@
 - M7 使用独立 `ImageExport` 模块封装 NSPasteboard，现有 PNG 保存路径保持不变。
 - 权限手工重检使用真实 ScreenCaptureKit 枚举，不依赖同进程内可能滞后的 preflight；
   自重启仅作为真实枚举失败后的兜底。
+- 连续 3 帧明确质量失败触发告警；静止帧不误报，成功追加解除，未恢复风险保留到
+  结束页。
 
 ## Known Risks
 
@@ -54,5 +57,5 @@
 
 1. 运行 `./init.sh`。
 2. 读取 `feature_list.json`，选择且只实现 feat-009。
-3. 只实施 M8-T3：拼接质量与动态内容告警。
+3. 只实施 M8-T4：导出操作状态与错误反馈。
 4. 更新进度、CHANGELOG，并保持仓库可由 `./init.sh` 重启。

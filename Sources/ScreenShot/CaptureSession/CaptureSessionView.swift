@@ -26,6 +26,24 @@ struct CaptureSessionView: View {
 
             statusBar
 
+            if let warning = session.qualityWarning {
+                Label(
+                    session.state == .capturing
+                        ? "\(warning.message)（连续 \(session.consecutiveQualityFailureCount) 帧）"
+                        : "\(warning.message) 当前结果可能不完整，建议重新截取。",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(3)
+                    .padding(10)
+                    .glassEffect(
+                        .regular.tint(.orange.opacity(0.12)),
+                        in: .rect(cornerRadius: 12)
+                    )
+            }
+
             ZStack {
                 if let preview = session.preview {
                     ScrollView {
@@ -108,6 +126,16 @@ struct CaptureSessionView: View {
                 Label("\(session.verificationFailedCount)", systemImage: "xmark.rectangle")
                     .foregroundStyle(.orange)
                     .help("重叠区校验失败帧数（疑似周期内容误匹配，未追加）")
+            }
+            if session.insufficientOverlapCount > 0 {
+                Label("\(session.insufficientOverlapCount)", systemImage: "arrow.down.circle")
+                    .foregroundStyle(.orange)
+                    .help("滚动过快导致重叠不足的帧数（未追加）")
+            }
+            if session.unexpectedMotionCount > 0 {
+                Label("\(session.unexpectedMotionCount)", systemImage: "arrow.up.circle")
+                    .foregroundStyle(.orange)
+                    .help("异常反向位移帧数（可能是向上滚动、快速滚动或动态内容干扰）")
             }
             Spacer()
             if let confidence = session.lastConfidence {

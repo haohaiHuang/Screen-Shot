@@ -16,6 +16,10 @@ final class StitchSession: ObservableObject {
     @Published private(set) var discardedCount = 0
     @Published private(set) var lowConfidenceCount = 0
     @Published private(set) var verificationFailedCount = 0
+    @Published private(set) var insufficientOverlapCount = 0
+    @Published private(set) var unexpectedMotionCount = 0
+    @Published private(set) var consecutiveQualityFailureCount = 0
+    @Published private(set) var qualityWarning: StitchQualityWarning?
     @Published private(set) var lastConfidence: Float?
     @Published private(set) var exportMessage: String?
 
@@ -37,6 +41,7 @@ final class StitchSession: ObservableObject {
     private let capture = FrameCapture()
     private var lifecycle = CaptureLifecycle()
     private var frameSizeValidator = CaptureFrameSizeValidator()
+    private var qualityTracker = StitchQualityTracker()
     /// 结束后缓存的全分辨率长图
     private var finalImage: CGImage?
 
@@ -152,6 +157,9 @@ final class StitchSession: ObservableObject {
         do {
             let event = try stitcher.appendFrame(frame.image)
             debugDump(frame: frame.image, event: event)
+            qualityTracker.record(event)
+            consecutiveQualityFailureCount = qualityTracker.consecutiveFailureCount
+            qualityWarning = qualityTracker.warning
             switch event {
             case .firstFrame:
                 preview = stitcher.previewImage()
@@ -162,6 +170,10 @@ final class StitchSession: ObservableObject {
                 preview = stitcher.previewImage()
             case .discarded:
                 discardedCount += 1
+            case .unexpectedMotion:
+                unexpectedMotionCount += 1
+            case .insufficientOverlap:
+                insufficientOverlapCount += 1
             case .lowConfidence(_, let confidence):
                 lowConfidenceCount += 1
                 lastConfidence = confidence

@@ -49,7 +49,7 @@
 
 ### Phase 4: M8-T2 屏幕录制权限预检与恢复
 
-- **Status:** in_progress
+- **Status:** complete
 - Actions:
   - 用户要求继续下一项，范围锁定为权限预检与恢复。
   - 审计 `WindowCatalog`、窗口选择器和系统 CoreGraphics 权限 API。
@@ -123,17 +123,51 @@
     `com.huanghaohai.screenshot.permissiontest` 执行 `tccutil reset ScreenCapture`；
     重启同一测试包，日志确认 preflight=false，当前已回到真实未授权初始状态。
 
+### Phase 4: M8-T3 拼接质量与动态内容告警
+
+- **Status:** complete
+- Actions:
+  - 用户要求继续，范围锁定为连续配准失败的质量告警。
+  - 启动基线 `./init.sh` 全绿；Git 工作区干净，最近提交为 M8-T2。
+  - `feature_list.json` 的 M8-T3 已切换为 `in-progress`，T4/T5 保持未开始。
+  - 先添加连续失败、恢复追加和静止不误报断言；目标测试因质量跟踪器与重叠不足
+    事件尚未实现而按预期 RED。
+  - 实现 `StitchQualityTracker`、`insufficientOverlap`、会话统计和橙色恢复建议；
+    状态测试转绿，应用构建通过。
+  - 把 95% 重叠门禁提取为 `StitchQualityRules`，确定性验证 569/600 可继续、
+    570/600 判定重叠不足；全部拼接回归转绿，差异格式检查通过。
+  - 增加 `unexpectedMotion` 覆盖大幅反向误匹配，普通静止保持 discarded。
+  - 完整 `./init.sh` 全绿：应用构建、拼接、导出、生命周期和权限 runner 均通过。
+  - 使用相同 v3 Bundle ID 和固定 designated requirement 更新已授权测试 App；
+    签名严格校验通过并已重新打开，未新增系统授权实例，等待真机质量告警验收。
+  - 用户反馈未出现告警；读取结束页确认只有 appended/discarded，所有明确质量失败
+    计数均为 0。进入定点事件转储诊断，不先调整阈值。
+  - 启用既有 `SCREENSHOT_DEBUG_DUMP=1` 并完成第二轮真机复现；171 帧日志显示
+    frame 117–170 连续 verification failure，检测路径实际已触发，下一步定位 UI。
+  - 精确统计最大连续失败为 56 帧；结束页 AX 显示累计失败 70，但 banner 因
+    捕获结束条件被隐藏。诊断收敛到告警展示生命周期，而不是检测阈值。
+  - 移除 banner 的 capturing-only 条件；未恢复告警在结束页继续显示，并追加
+    “当前结果可能不完整，建议重新截取”。tracker 新增结束事件不清除告警断言。
+  - 目标测试和应用构建通过；更新同一 v3 App 并开启第二轮事件转储，等待 AX 绿检。
+  - 用户完成复测；新日志最大连续失败 79 帧，结束页 AX 成功读到持久质量告警，
+    原始“似乎没有出现告警”反馈环由红转绿。
+  - 两个临时 `ScreenShot-Debug-*` 目录已移入废纸篓；测试 App 已恢复为无转储环境
+    的正常启动，未新增授权身份。
+
 ## Test Results
 
 | Check | Expected | Actual | Status |
 |---|---|---|---|
 | 计划隔离 | 不覆盖项目根 `progress.md` | 使用 `.planning/2026-07-31-m8-polish/` | PASS |
-| JSON 任务追踪 | `feature_list.json` 可解析 | `jq empty` 通过，5 个 Task 均为 not-started | PASS |
+| JSON 任务追踪 | `feature_list.json` 可解析 | `jq empty` 通过，T1–T3 done，T4–T5 not-started | PASS |
 | 差异格式 | 无空白或补丁格式错误 | `git diff --check` 通过 | PASS |
 | 生命周期 runner | 状态、幂等、失败和尺寸锁定通过 | 21 项断言全部 PASS | PASS |
-| 权限 runner | 授权、拒绝、撤销和普通错误分类通过 | 15 项断言全部 PASS | PASS |
+| 权限 runner | 授权、拒绝、撤销和普通错误分类通过 | 30 项断言全部 PASS | PASS |
+| 质量告警 runner | 连续失败触发、恢复清除、静止不误报 | 全部断言 PASS | PASS |
 | 完整基线 | 所有产品与回归测试通过 | `./init.sh` PASS | PASS |
 | T1 真机异常矩阵 | 返回、目标窗关闭、窗口缩放均可恢复 | 用户确认三项均通过 | PASS |
+| T2 真机权限矩阵 | 未授权、手工恢复、自重启兜底 | 用户确认通过 | PASS |
+| T3 真机动态内容 | 连续失败后告警可见且结束页保留 | 最大连续 79 帧失败，AX 告警可见 | PASS |
 
 ## Error Log
 
@@ -151,13 +185,15 @@
 | 2026-07-31 | Computer Use 首次点击参数误放在 `target.element_index` | 1 | 按技能接口改为顶层 `element_index`，点击成功 |
 | 2026-07-31 | 三个已删除测试 App 的 Bundle ID 无法被 `tccutil` 解析 | 1 | 不做全局 reset；通过系统设置授权列表确认无残留，仅精确撤销仍可解析的 v2 |
 | 2026-07-31 | 当前进程没有权限只读打开用户 TCC 数据库 | 1 | 改用 Computer Use 读取系统设置中的实际授权列表 |
+| 2026-07-31 | `StitchingTests` 找不到 `StitchQualityTracker` 和 `insufficientOverlap` | 1 | 预期 RED；下一步实现最小质量状态核心和明确事件 |
+| 2026-07-31 | 仅剩 20px 重叠的合成帧被 Vision 锁为 `dy=-298`，未进入大位移门禁 | 1 | 不重复调图；把 95% 重叠规则提取为纯边界规则并直接测试 |
 
 ## 5-Question Reboot Check
 
 | Question | Answer |
 |---|---|
-| Where am I? | Phase 4：M8-T1 已完成，准备独立提交 |
-| Where am I going? | 提交 M8-T1 后进入 M8-T2 |
+| Where am I? | Phase 4：M8-T3 已完成，准备独立提交 |
+| Where am I going? | 提交后进入 M8-T4 导出操作状态与错误反馈 |
 | What's the goal? | M8 按独立 Task 实施和验收 |
 | What have I learned? | 见 `findings.md` |
-| What have I done? | M8-T1 实现、自动化、真机验收和状态同步均完成 |
+| What have I done? | M8-T3 实现、自动化、真机诊断和告警可见性验收均完成 |

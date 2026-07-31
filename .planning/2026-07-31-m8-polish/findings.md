@@ -8,6 +8,57 @@
 
 ## Research Findings
 
+- M8-T3 启动基线干净，`./init.sh` 全绿；现有架构已经区分
+  `lowConfidence`、`verificationFailed`、`discarded` 和 `appended`，因此本 Task
+  应在会话层增加连续失败状态和 UI 告警，不改 Vision 配准算法。
+- `StitchSession` 目前只有累计低置信度/校验失败计数，没有连续失败状态；成功追加
+  也不会清除任何告警。`CaptureSessionView` 只在状态栏显示橙色累计数字，没有
+  可操作的恢复建议。
+- `.discarded` 同时承载静止、向上滚动、几何校准不足和两帧缺少重叠等不同原因。
+  M8-T3 要保证静止不误报，同时覆盖快速滚动，因此需要把“位移接近整帧、重叠不足”
+  从普通 discarded 中分离为明确的质量失败事件。
+- `VisionStitcher` 有两处“位移达到帧高 95%”门禁：初始几何锁定前和锁定后重测。
+  两处都应返回新的 `insufficientOverlap` 事件；其余 discarded 保持普通静止/无新增
+  语义，避免改变已有统计。
+- 最小可测状态模型是 `StitchQualityTracker`：连续记录 low confidence、
+  verification failed 和 insufficient overlap；第三次失败显示统一告警；first frame
+  或 appended 清零；discarded 不增不减，因此长时间静止不会产生误报。
+- 近整屏快速滚动的合成帧只保留 20px 重叠时，Vision 会锁到无关负位移而不是返回
+  真实大位移；因此不能用该图像稳定覆盖 95% 门禁。门禁应提取为确定性纯规则测试，
+  真机快速滚动仍可能通过低置信度、校验失败或重叠不足任一路径累计告警。
+- 当前实现以 3 次连续明确质量失败为告警阈值；警告文案同时覆盖放慢滚动和暂停
+  视频/GIF/动画。普通 discarded 不改变连续失败状态，成功 appended 或新首帧清零。
+- 明显反向位移（绝对值至少达到 8px）不再混入普通 discarded，而是
+  `unexpectedMotion`；这覆盖快速滚动/动态内容造成的错误负位移，也会提示仅支持的
+  向下慢速滚动路径。接近 0 的静止帧仍不计失败。
+- 首轮真机动态测试未出现告警。Computer Use 读取结束页统计：长图 2,045px、
+  appended 100、普通 discarded 138、last confidence 1.00，且 low confidence、
+  verification failed、insufficient overlap 均为 0。由此排除“告警已触发但 UI
+  隐藏”，问题是动态场景没有产生当前跟踪器认定的质量失败事件。
+- 排名假设：① 动态帧仍被高置信度追加；② 失败被成功追加穿插导致连续阈值清零；
+  ③ 局部动态撕裂被整帧抽样平均稀释；④ 旧二进制（证据最弱）。
+- 定点转储 `ScreenShot-Debug-132931` 共 171 帧，直接推翻假设 ①/②：后段
+  frame 117–170 连续产生 `verificationFailed`，其中 frame 118–170 的 dy 固定为
+  166px；按当前 tracker 第三帧就应触发告警。问题已从“检测不到动态内容”收敛为
+  “会话已收到连续失败，但用户未看到告警 UI”。
+- 精确解析得到 70 次 verification failure，最大连续 56 帧（frame 115–170）；
+  结束页 AX 同时显示累计失败 70，证明会话发布计数有效。当前 UI 仅在
+  `state == .capturing` 时显示 banner，用户点击结束后 banner 立即消失，这是最符合
+  现象的根因：用户在目标窗口滚动期间容易错过，回到结束页又无法看到。
+- 构建二进制与测试 App 可执行文件哈希不同，但 App bundle 重签名会修改 Mach-O
+  签名区，不能据此判定旧版本；需以嵌入文案或去签名后的内容比较核对。
+- 当前 CLT 环境没有 SwiftUI/XCTest 视图测试缝隙，无法用纯 runner 断言条件视图是否
+  渲染；使用 tracker 断言锁定“结束事件不清除 warning”，再以同一真机复现后的
+  Accessibility 文本是否包含告警作为原始红/绿反馈环。
+- 修复后原始真机环转绿：`ScreenShot-Debug-135909` 包含 70 次 unexpected motion、
+  22 次 verification failure，最大连续失败 79 帧；结束页 AX 明确包含完整恢复建议
+  和“当前结果可能不完整，建议重新截取”。
+- 最终根因不是阈值或检测器，而是展示生命周期：质量状态持续存在，SwiftUI 却在
+  `state != capturing` 时主动移除 banner。预防措施是让质量状态决定可见性，捕获
+  状态只决定文案语气；结束页继续暴露未恢复风险。
+- 最终差异审查发现 unexpected motion 被累计到普通 discarded，使状态栏把动态干扰
+  误标为“未滚动/重复”。已拆为独立累计计数，保持统计语义与事件分类一致。
+
 - 权限处理目前是事后推断：`WindowCatalog.refresh()` 捕获异常或全部缩略图失败时显示
   通用文案，没有独立的权限状态模型或启动前 preflight。
 - “打开屏幕录制设置”入口已经存在，可在 Task 中复用；无需重新设计整套权限页面。

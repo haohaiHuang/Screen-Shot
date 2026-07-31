@@ -172,8 +172,12 @@ public enum StitchEvent: Sendable, Equatable {
     case firstFrame(height: Int)
     /// 有效滚动，已把 current 底部 newPixels 像素追加到长图
     case appended(newPixels: Int, confidence: Float)
-    /// 未追加：dy 不足（静止、向上滚动或疑似到底）、超出重叠范围或触及高度上限
+    /// 未追加：dy 接近 0（静止或疑似到底）、几何校准不足或没有新增像素
     case discarded(dy: Double)
+    /// 未追加：出现明显反向位移；可能是向上滚动、快速滚动误匹配或动态内容干扰
+    case unexpectedMotion(dy: Double)
+    /// 未追加：滚动位移接近整帧，两帧缺少足够重叠区域
+    case insufficientOverlap(dy: Double)
     /// 未追加：配准置信度低于阈值，不静默产出错图（等下一帧重试）
     case lowConfidence(dy: Double, confidence: Float)
     /// 未追加：重叠区像素校验失败（疑似周期内容锁错位移），不静默产出错图
@@ -272,11 +276,17 @@ public final class VisionStitcher {
         var m = try measureWithBottomCompensation(previous: previous, current: current)
 
         guard m.dy >= minShift else {
+            if m.dy <= -geometryCalibrationMinShift {
+                return .unexpectedMotion(dy: m.dy)
+            }
             return .discarded(dy: m.dy)
         }
         // 位移接近/超过帧高 = 两帧无重叠，无法可靠配准
-        guard m.dy < Double(frame.height) * 0.95 else {
-            return .discarded(dy: m.dy)
+        guard StitchQualityRules.hasSufficientOverlap(
+            dy: m.dy,
+            frameHeight: frame.height
+        ) else {
+            return .insufficientOverlap(dy: m.dy)
         }
         guard m.confidence >= confidenceThreshold else {
             // 不更新 lastFrame：下一帧与同一基准重测，位移更大更容易过阈值
@@ -335,8 +345,17 @@ public final class VisionStitcher {
             current = croppedCurrent
             lastFrame = croppedPrevious
             m = try measureWithBottomCompensation(previous: previous, current: current)
-            guard m.dy >= minShift, m.dy < Double(current.height) * 0.95 else {
+            guard m.dy >= minShift else {
+                if m.dy <= -geometryCalibrationMinShift {
+                    return .unexpectedMotion(dy: m.dy)
+                }
                 return .discarded(dy: m.dy)
+            }
+            guard StitchQualityRules.hasSufficientOverlap(
+                dy: m.dy,
+                frameHeight: current.height
+            ) else {
+                return .insufficientOverlap(dy: m.dy)
             }
             guard m.confidence >= confidenceThreshold else {
                 return .lowConfidence(dy: m.dy, confidence: m.confidence)

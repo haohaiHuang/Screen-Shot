@@ -85,6 +85,41 @@ func cropFrame(_ tall: CGImage, offsetY: Int, height: Int) -> CGImage {
 
 // MARK: - 测试
 
+print("--- 连续拼接质量告警 ---")
+var quality = StitchQualityTracker(warningThreshold: 3)
+quality.record(.lowConfidence(dy: 80, confidence: 0.2))
+quality.record(.verificationFailed(dy: 90))
+check(quality.consecutiveFailureCount == 2, "阈值前累计连续质量失败")
+check(quality.warning == nil, "阈值前不显示质量告警")
+
+quality.record(.insufficientOverlap(dy: 580))
+check(quality.consecutiveFailureCount == 3, "重叠不足计入连续质量失败")
+check(quality.warning == .unstableContent, "达到阈值后显示质量告警")
+check(
+    quality.warning?.message
+        == "连续多帧无法可靠拼接。请放慢滚动；如果页面包含视频、GIF 或动画，请暂停后继续。",
+    "质量告警提供可操作的恢复建议"
+)
+
+quality.record(.discarded(dy: 0))
+check(quality.consecutiveFailureCount == 3, "静止帧不增加或隐藏已有质量告警")
+quality.record(.limitReached(totalHeight: 40_000))
+check(quality.warning == .unstableContent, "捕获结束不会清除尚未恢复的质量告警")
+quality.record(.appended(newPixels: 60, confidence: 0.9))
+check(quality.consecutiveFailureCount == 0, "成功追加清零连续质量失败")
+check(quality.warning == nil, "成功追加解除质量告警")
+
+var idleQuality = StitchQualityTracker(warningThreshold: 3)
+for _ in 0..<10 {
+    idleQuality.record(.discarded(dy: 0))
+}
+check(idleQuality.consecutiveFailureCount == 0, "重复静止帧不计为质量失败")
+check(idleQuality.warning == nil, "页面静止不会误报")
+
+var motionQuality = StitchQualityTracker(warningThreshold: 3)
+motionQuality.record(.unexpectedMotion(dy: -120))
+check(motionQuality.consecutiveFailureCount == 1, "明显反向位移计为质量失败")
+
 do {
     let width = 400, tallHeight = 3000, frameHeight = 600
     let tall = makeTallImage(width: width, height: tallHeight)
@@ -179,6 +214,17 @@ do {
     } else {
         check(false, "静止帧应 discarded", "实际 \(event)")
     }
+
+    // 6b) 快速滚动：位移达到帧高 95% 时没有足够重叠区，必须转为质量失败事件。
+    print("--- 快速滚动重叠规则 ---")
+    check(
+        StitchQualityRules.hasSufficientOverlap(dy: 569, frameHeight: 600),
+        "低于 95% 的滚动仍保留足够重叠"
+    )
+    check(
+        !StitchQualityRules.hasSufficientOverlap(dy: 570, frameHeight: 600),
+        "达到 95% 的滚动被标记为重叠不足"
+    )
 
     // 7) 底部静态边距（Arc 式窗口底边距）：不应被当作新内容重复拼入
     print("--- 底部静态边距 ---")

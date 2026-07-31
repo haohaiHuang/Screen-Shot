@@ -8,7 +8,7 @@ Project harness for reliable agent-assisted development.
 - **Platform**: macOS 26+ 原生桌面应用（普通窗口形态，Liquid Glass 风格）
 - **Tech stack**: Swift 6 + SwiftUI + ScreenCaptureKit；拼接 = Vision 配准（主引擎）+ 本地 Ollama 视觉模型（可选语义增强，默认关闭）；SwiftPM 构建
 - **文档**: `README.md`（使用）· `docs/PLAN.md`（路线）· `docs/ARCHITECTURE.md`（当前实现）
-- **Current phase**: v0.6.1 / M8-T1、M8-T2 已完成；下一项是 M8-T3 拼接质量与动态内容告警，M5 可选增强延后
+- **Current phase**: v0.6.1 / M8-T1~T3 已完成；下一项是 M8-T4 导出操作状态与错误反馈，M5 可选增强延后
 
 ## Startup Workflow
 

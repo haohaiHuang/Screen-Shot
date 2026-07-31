@@ -6,7 +6,7 @@
 
 ## Current Phase
 
-Phase 4 — M8-T2 已完成；下一项 M8-T3
+Phase 4 — M8-T3 已完成；下一项 M8-T4
 
 ## Phases
 
@@ -75,6 +75,6 @@ Phase 4 — M8-T2 已完成；下一项 M8-T3
 
 ## Notes
 
-- 用户已确认计划；`M8-T1`、`M8-T2` 已完成，下一项为 `M8-T3`。
+- 用户已确认计划；`M8-T1`~`M8-T3` 已完成，下一项为 `M8-T4`。
 - 计划文件位于隔离目录，避免覆盖项目根目录已有的 `progress.md`。
 - 正式执行说明见 `docs/M8_TASKS.md`。
