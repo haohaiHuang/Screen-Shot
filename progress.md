@@ -187,3 +187,14 @@
 - 原 M5 Ollama 可选增强明确移出 v0.x，不再显示为当前未完成工作。
 - 新建 `docs/V1_PLAN.md`，记录动态内容、底部尾部、低纹理和正式发布链路的 v1.0
   Task 草案；这些项目在 v1.0 分支创建前不进入当前 Feature 状态表。
+
+## 2026-07-31 — Neat-freak 文档与规范审计
+
+- 逐份核对 README、AGENTS、docs、状态表、交接、源码结构和构建入口；Codex 记忆库
+  为空索引，无需新增或毕业项目记忆。
+- 修正 `docs/PLAN.md` 中已不存在的 `StitchingStrategy/reachedEnd` 旧设计，改为当前
+  `VisionStitcher` 事件、最新 2 帧缓冲、质量告警和高度上限流程。
+- `docs/ARCHITECTURE.md` 组件表补全真实源码路径；重放示例改为通用 Debug 目录名，
+  交接文档注明历史调试目录已清理。
+- `AGENTS.md` 启动清单移除不存在的 `docs/PRODUCT.md` 示例，改为当前实际文档。
+- 唯一 v3 权限测试 App 暂留到 M9 建立正式应用身份；届时再精确清理其独立授权。

@@ -32,7 +32,7 @@
 | 完整宽度恢复／多栏固定区／macOS 圆角 | PASS |
 | `ExportTests` 剪贴板写入—读回 | PASS，37×61px 像素尺寸不变 |
 | Tabbit 用户真机长图 | PASS，1569×1889 |
-| `ScreenShot-Debug-135316` 125 帧重放 | PASS，1569×1889，与保存图逐像素一致 |
+| 历史 125 帧重放 | PASS，1569×1889，与保存图逐像素一致；原始调试目录已清理 |
 | ChatGPT／QMReader 半屏／大屏窗口 | 用户真机 PASS |
 | QMReader 111 帧重放 | PASS，1721×2458，重复纹理行 17 → 0 |
 | `CaptureLifecycleTests` | PASS，21 项断言 |
@@ -60,6 +60,8 @@
 
 ## Known Risks
 
+- `.build/m8-permission-manual-refresh-v3/` 中仍保留唯一的临时授权测试 App；M9 建立
+  正式稳定应用身份并通过权限回归后，再精确清理该实例及其独立 TCC 记录。
 - 捕获会话额外 72px 底部安全区会牺牲最后约 72px 的可见尾部；通用恢复风险较高，
   已从 M8 排除并保留为独立研究项。
 - 固定侧栏检测在首次累计滚动达到 8px 后锁定，极端低纹理窗口仍需更多真机样本。

@@ -15,7 +15,7 @@
 
 1. 打开应用 → 窗口选择器列出当前所有可见窗口
 2. 用户点击目标窗口 → 进入捕获会话
-3. 应用开始捕获帧流，用户滚动目标窗口（MVP 为手动滚动；自动滚动后续加入）
+3. 应用开始捕获帧流，用户滚动目标窗口（v0.x 为手动滚动；自动滚动仅是未来候选）
 4. 拼接引擎实时对齐、去重、拼接，并显示长图预览
 5. 用户点击结束 → 导出 PNG / 复制到剪贴板
 
@@ -63,26 +63,30 @@
 
 ## 3. 架构
 
-```
+```text
 ScreenShot (SwiftPM package)
-├── App/               # SwiftUI 入口、窗口管理、权限引导（Liquid Glass 风格）
-├── WindowPicker/      # SCShareableContent 窗口枚举、缩略图选择器
-├── CaptureEngine/     # SCStream 帧流捕获（锁定目标窗口）
-├── Stitching/         # StitchingStrategy 协议
-│   ├── VisionStitcher #   主引擎：Vision 平移配准（始终可用）
-│   └── OllamaAssistant#   （未来候选）语义校验
-├── OllamaClient/      # （未来候选）localhost 模型探测
-├── ScrollControl/     # （未来候选）CGEvent 自动滚动
-└── Export/            # PNG 编码、保存面板、NSPasteboard 复制
+├── Sources/ScreenShot/
+│   ├── ScreenShotApp.swift   # SwiftUI 入口
+│   ├── WindowPicker/         # 窗口枚举、缩略图和权限入口
+│   ├── Capture/              # 单窗口静态截图
+│   ├── CaptureEngine/        # SCStream 帧流
+│   └── CaptureSession/       # 会话状态、实时预览和导出入口
+├── Sources/Stitching/        # Vision 配准、质量跟踪和长图画布
+├── Sources/CaptureLifecycle/ # 捕获生命周期纯状态核心
+├── Sources/CapturePermission/# 屏幕录制权限纯状态核心
+└── Sources/ImageExport/      # PNG 保存状态与 NSPasteboard
 ```
+
+Ollama 语义增强和 CGEvent 自动滚动目前都只是候选能力，不属于现有源码结构。
 
 ### 拼接核心流程
 
-1. 帧流进入环形缓冲，相邻帧组成一对送入 VisionStitcher
-2. 引擎输出 `{dy, confidence, reachedEnd}`：dy ≤ 0 丢弃；有效则取新帧底部新增区域追加到长图
-3. confidence 低（动态内容、重复纹理）时标记质量警告；未来语义候选也不得替代 Vision 的精确 dy
-4. reachedEnd 为真时提示用户可结束捕获
-5. 全链路处理 Retina 缩放（point vs pixel）换算
+1. SCStream 只保留最新 2 帧，相邻帧送入 `VisionStitcher`。
+2. `appendFrame` 返回首帧、追加、静止丢弃、低置信度、校验失败、重叠不足、
+   异常反向位移或高度上限事件。
+3. 正 `dy` 通过重叠和质量门禁后，只把当前帧底部新增区域追加到长图；非正位移丢弃。
+4. 连续明确质量失败会提示用户放慢滚动或暂停动画；达到 40,000px 上限时自动结束。
+5. 全链路处理 Retina 的 point 与 pixel 换算；未来语义候选也不得替代 Vision 的精确 dy。
 
 ## 4. 里程碑（对应 feature_list.json）
 

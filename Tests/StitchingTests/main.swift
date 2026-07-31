@@ -728,7 +728,7 @@ do {
 }
 
 // 可选真机帧重放：STITCH_REPLAY_DIR 指向 SCREENSHOT_DEBUG_DUMP 目录。
-// 示例：STITCH_REPLAY_DIR=~/Desktop/ScreenShot-Debug-131847 swift run StitchingTests
+// 示例：STITCH_REPLAY_DIR=~/Desktop/ScreenShot-Debug-HHmmss swift run StitchingTests
 if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
     print("--- 真机帧重放 ---")
     do {

@@ -8,16 +8,16 @@ v1.0 能力草案见 [`V1_PLAN.md`](V1_PLAN.md)。
 | 组件 | 位置 | 职责 |
 |---|---|---|
 | 应用入口 | `Sources/ScreenShot/ScreenShotApp.swift` | 创建 SwiftUI 主窗口 |
-| 窗口目录 | `WindowPicker/WindowCatalog.swift` | 枚举可见窗口并生成缩略图 |
-| 窗口选择器 | `WindowPicker/WindowPickerView.swift` | 展示、刷新和选择目标窗口 |
+| 窗口目录 | `Sources/ScreenShot/WindowPicker/WindowCatalog.swift` | 枚举可见窗口并生成缩略图 |
+| 窗口选择器 | `Sources/ScreenShot/WindowPicker/WindowPickerView.swift` | 展示、刷新和选择目标窗口 |
 | 权限状态核心 | `Sources/CapturePermission/CapturePermission.swift` | 屏幕录制权限状态、重检协调与错误分类 |
-| 静态捕获/保存 | `Capture/WindowCapture.swift` | Retina 静态截图、NSSavePanel、PNG 编码 |
+| 静态捕获/保存 | `Sources/ScreenShot/Capture/WindowCapture.swift` | Retina 静态截图、NSSavePanel、PNG 编码 |
 | 剪贴板导出 | `Sources/ImageExport/ImageClipboard.swift` | 将最终 CGImage 写入 macOS 系统剪贴板 |
 | 导出状态核心 | `Sources/ImageExport/ExportOperationState.swift` | 保存/复制的进行中、成功、取消、失败与重试状态 |
-| 帧流 | `CaptureEngine/FrameCapture.swift` | 以约 10fps 从 SCStream 产出有序、可抛错的捕获帧 |
+| 帧流 | `Sources/ScreenShot/CaptureEngine/FrameCapture.swift` | 以约 10fps 从 SCStream 产出有序、可抛错的捕获帧 |
 | 生命周期核心 | `Sources/CaptureLifecycle/CaptureLifecycle.swift` | 纯状态转换、失败原因和窗口尺寸锁定 |
-| 会话状态机 | `CaptureSession/StitchSession.swift` | 消费帧、维护生命周期与统计、结束、保存和复制 |
-| 会话 UI | `CaptureSession/CaptureSessionView.swift` | 实时预览、状态和操作按钮 |
+| 会话状态机 | `Sources/ScreenShot/CaptureSession/StitchSession.swift` | 消费帧、维护生命周期与统计、结束、保存和复制 |
+| 会话 UI | `Sources/ScreenShot/CaptureSession/CaptureSessionView.swift` | 实时预览、状态和操作按钮 |
 | 拼接引擎 | `Sources/Stitching/VisionStitcher.swift` | 位移测量、校验、裁边与增量画布 |
 | 质量跟踪 | `Sources/Stitching/StitchQualityTracker.swift` | 连续失败、重叠规则和可恢复告警 |
 
