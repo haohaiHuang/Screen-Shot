@@ -71,8 +71,13 @@ struct CaptureSessionView: View {
                         .lineLimit(2)
                 }
                 if let exportMessage = session.exportMessage {
-                    Text(exportMessage)
-                        .foregroundStyle(.secondary)
+                    Label(
+                        exportMessage,
+                        systemImage: session.exportFeedbackIsFailure
+                            ? "xmark.circle.fill"
+                            : "checkmark.circle.fill"
+                    )
+                        .foregroundStyle(session.exportFeedbackIsFailure ? .orange : .secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -90,14 +95,28 @@ struct CaptureSessionView: View {
                     Button("结束截屏") { Task { await session.finish() } }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
-                } else if session.state.canExport {
+                } else if session.canExport {
                     Button("复制到剪贴板") { session.copyToPasteboard() }
                         .buttonStyle(.glass)
                         .controlSize(.large)
+                        .disabled(session.isSaving)
                         .help("复制最终长图，可直接粘贴到其他应用")
-                    Button("保存 PNG…") { Task { await session.save() } }
+                    Button {
+                        Task { await session.save() }
+                    } label: {
+                        if session.isSaving {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("保存中…")
+                            }
+                        } else {
+                            Text("保存 PNG…")
+                        }
+                    }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
+                        .disabled(session.isSaving)
                         .help("选择位置保存最终长图")
                 }
             }

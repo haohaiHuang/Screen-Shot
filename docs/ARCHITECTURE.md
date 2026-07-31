@@ -1,6 +1,6 @@
 # Screen-Shot 当前架构
 
-本文描述 `v0.6.1 + M8-T1/T2/T3` 已实现的系统。未来路线与尚未落地的 Ollama 增强见
+本文描述 `v0.6.1 + M8-T1/T2/T3/T4` 已实现的系统。未来路线与尚未落地的 Ollama 增强见
 [`PLAN.md`](PLAN.md)。
 
 ## 组件
@@ -13,6 +13,7 @@
 | 权限状态核心 | `Sources/CapturePermission/CapturePermission.swift` | 屏幕录制权限状态、重检协调与错误分类 |
 | 静态捕获/保存 | `Capture/WindowCapture.swift` | Retina 静态截图、NSSavePanel、PNG 编码 |
 | 剪贴板导出 | `Sources/ImageExport/ImageClipboard.swift` | 将最终 CGImage 写入 macOS 系统剪贴板 |
+| 导出状态核心 | `Sources/ImageExport/ExportOperationState.swift` | 保存/复制的进行中、成功、取消、失败与重试状态 |
 | 帧流 | `CaptureEngine/FrameCapture.swift` | 以约 10fps 从 SCStream 产出有序、可抛错的捕获帧 |
 | 生命周期核心 | `Sources/CaptureLifecycle/CaptureLifecycle.swift` | 纯状态转换、失败原因和窗口尺寸锁定 |
 | 会话状态机 | `CaptureSession/StitchSession.swift` | 消费帧、维护生命周期与统计、结束、保存和复制 |
@@ -123,6 +124,17 @@ SwiftPM 裸可执行方式则提示手工重启。枚举失败和缩略图失败
 用户只在操作目标窗口时错过瞬时提示。累计低置信度、校验失败、重叠不足、异常反向
 位移和普通丢弃统计分别保留。
 
+## 导出状态
+
+只有生命周期允许导出且最终 `CGImage` 已生成时，结束页才显示保存和复制操作。
+`ExportOperationState` 在弹出 `NSSavePanel` 前同步进入保存中状态，拒绝重复请求；
+保存期间两个导出按钮均禁用并显示进度。用户取消面板会退出保存中状态，但不显示
+失败，也不覆盖此前的成功反馈。
+
+保存和复制失败会记录操作类型与底层原因，按钮随即恢复，可直接重试；成功反馈包含
+文件名（保存）以及最终图像的像素宽高。剪贴板写入仍在 MainActor 同步完成，并由
+独立 pasteboard 回归验证写入—读回尺寸不变。
+
 ## 验证
 
 标准入口：
@@ -140,6 +152,7 @@ SwiftPM 裸可执行方式则提示手工重启。枚举失败和缩略图失败
 - 固定左右栏裁剪、完整窗口宽度恢复及固定内容只保留一次
 - 固定区超过窗口 1/3 的多栏页面与 macOS 圆角接缝
 - 剪贴板图像写入—读回及像素尺寸保持
+- 保存进行中防重入、取消保留旧结果、保存/复制失败重试和成功元数据
 - 捕获生命周期转换、重复操作幂等、完成/失败原因和窗口尺寸锁定
 - 权限授权、拒绝、撤销、重检合并、真实枚举许可和普通错误分类
 - 连续质量失败阈值、成功恢复、静止不误报和 95% 重叠边界

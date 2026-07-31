@@ -4,7 +4,8 @@ macOS 26+ 原生长截屏工具。选择任意可见应用窗口后，手动滚�
 ScreenCaptureKit 捕获帧流，并使用 Vision 配准实时拼接成长图。
 
 当前版本为 `v0.6.1`。已经支持窗口选择、Retina 捕获、实时拼接预览、PNG 保存和
-剪贴板复制；Ollama 可选增强及完整异常处理仍在后续里程碑中。
+剪贴板复制，并已完成捕获生命周期、权限恢复、拼接质量告警和导出状态打磨；
+Ollama 可选增强继续延后。
 
 ## 环境要求
 
@@ -39,6 +40,9 @@ executable target，启动应用时必须明确写 `swift run ScreenShot`。
 如果连续多帧无法可靠拼接，应用会提示放慢滚动；页面包含视频、GIF 或动画时，建议
 先暂停再继续。未恢复的质量告警会保留到结束页，提示当前结果可能不完整。
 
+保存面板打开期间不会重复触发第二个面板；取消保存不会显示失败或覆盖上次成功提示。
+保存或复制失败后可以直接重试，成功提示会显示文件名和最终图像像素尺寸。
+
 拼接时会把滚动内容与固定侧栏分离处理，结束后恢复完整窗口宽度：顶部窗口栏和
 左右固定栏各保留一次，其余高度只延展背景；底部固定层会被排除，避免浏览器链接
 预览、悬浮按钮或窗口圆角在每道接缝重复。
@@ -72,11 +76,11 @@ Sources/ScreenShot/
 ├── Capture/            单窗口静态捕获与 PNG 保存
 ├── CaptureEngine/      SCStream 实时帧流
 └── CaptureSession/     捕获状态机和实时预览
-Sources/ImageExport/     macOS 系统剪贴板图像导出
+Sources/ImageExport/     保存/剪贴板导出操作状态
 Sources/CapturePermission/ 屏幕录制权限状态与错误分类
 Sources/Stitching/      Vision 配准与增量长图画布
 Tests/CapturePermissionTests/ 权限状态与重检协调测试
-Tests/ExportTests/      剪贴板写入—读回测试
+Tests/ExportTests/      导出状态与剪贴板写入—读回测试
 Tests/StitchingTests/   合成序列测试和可选真机帧重放
 ```
 

@@ -21,7 +21,7 @@ final class StitchSession: ObservableObject {
     @Published private(set) var consecutiveQualityFailureCount = 0
     @Published private(set) var qualityWarning: StitchQualityWarning?
     @Published private(set) var lastConfidence: Float?
-    @Published private(set) var exportMessage: String?
+    @Published private(set) var exportOperation = ExportOperationState()
 
     /// 引擎标识（M5 后可能变为「Vision + Ollama 增强」）
     let engineName = "Vision 主引擎"
@@ -46,6 +46,10 @@ final class StitchSession: ObservableObject {
     private var finalImage: CGImage?
 
     var totalHeight: Int { stitcher.usedHeight }
+    var canExport: Bool { state.canExport && finalImage != nil }
+    var isSaving: Bool { exportOperation.isSaving }
+    var exportMessage: String? { exportOperation.feedback?.message }
+    var exportFeedbackIsFailure: Bool { exportOperation.feedback?.isFailure == true }
     var stateMessage: String? {
         switch state {
         case .failed(let failure):
@@ -123,24 +127,32 @@ final class StitchSession: ObservableObject {
 
     /// 保存最终长图（复用 M3 的 NSSavePanel + PNG 编码）
     func save() async {
-        guard state.canExport, let image = finalImage else { return }
+        guard canExport, let image = finalImage, exportOperation.beginSaving() else { return }
         do {
             let name = "\(window.appName) \(window.title) 长图".trimmingCharacters(in: .whitespaces)
             if let url = try await WindowCapture.savePNG(image, suggestedName: name) {
-                exportMessage = "已保存：\(url.lastPathComponent)（\(image.width)×\(image.height)px）"
+                exportOperation.finishSaving(
+                    .success(
+                        fileName: url.lastPathComponent,
+                        width: image.width,
+                        height: image.height
+                    )
+                )
+            } else {
+                exportOperation.finishSaving(.cancelled)
             }
         } catch {
-            exportMessage = "保存失败：\(error.localizedDescription)"
+            exportOperation.finishSaving(.failure(error.localizedDescription))
         }
     }
 
     /// 将最终长图复制到系统剪贴板
     func copyToPasteboard() {
-        guard state.canExport, let image = finalImage else { return }
+        guard canExport, !isSaving, let image = finalImage else { return }
         if ImageClipboard.copy(image) {
-            exportMessage = "已复制到剪贴板（\(image.width)×\(image.height)px）"
+            exportOperation.recordCopy(.success(width: image.width, height: image.height))
         } else {
-            exportMessage = "复制失败：系统剪贴板未接受图像"
+            exportOperation.recordCopy(.failure("系统剪贴板未接受图像"))
         }
     }
 

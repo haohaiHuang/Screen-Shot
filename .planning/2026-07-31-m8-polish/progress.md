@@ -154,12 +154,34 @@
   - 两个临时 `ScreenShot-Debug-*` 目录已移入废纸篓；测试 App 已恢复为无转储环境
     的正常启动，未新增授权身份。
 
+### Phase 4: M8-T4 导出操作状态与错误反馈
+
+- **Status:** complete
+- Actions:
+  - 用户要求继续下一项，范围锁定为保存/复制的进行中、成功、取消、失败与重试状态。
+  - 启动基线 `./init.sh` 全绿；Git 工作区干净，最近提交为 M8-T3。
+  - `feature_list.json` 的 M8-T4 已切换为 `in-progress`，M8-T5 保持未开始。
+  - 审计确认保存路径没有进行中门禁，快速连点可并发打开多个 `NSSavePanel`；
+    取消语义虽正确但未测试，失败和重试只有字符串反馈。
+  - 决定在 `ImageExport` 增加纯导出状态核心，由会话和无框架 runner 共同使用。
+  - 先增加 17 项导出状态断言；`ExportTests` 因 `ExportOperationState` 尚未实现而
+    按预期 RED。
+  - 实现纯 `ExportOperationState`，覆盖保存中锁定、成功、取消保留旧结果、失败重试
+    以及复制失败重试；目标 runner 转绿。
+  - 会话改用纯状态核心，保存中的重复调用在创建面板前被拒绝；结束页同步禁用保存和
+    复制按钮、显示进度及带成功/失败图标的反馈。
+  - `swift build`、`ExportTests`、JSON 解析和差异格式检查通过。
+  - 复用唯一保留的 v3 已授权测试 App，替换为当前构建并按原 Bundle ID 和固定
+    designated requirement 重签；严格签名校验通过，未创建新授权实例，已重新打开。
+  - 集成后的完整 `./init.sh` 全绿；等待 M8-T4 保存/取消/重复点击和剪贴板粘贴真机验收。
+  - 用户真机确认保存、取消、重复点击及剪贴板粘贴路径全部通过；M8-T4 验收完成。
+
 ## Test Results
 
 | Check | Expected | Actual | Status |
 |---|---|---|---|
 | 计划隔离 | 不覆盖项目根 `progress.md` | 使用 `.planning/2026-07-31-m8-polish/` | PASS |
-| JSON 任务追踪 | `feature_list.json` 可解析 | `jq empty` 通过，T1–T3 done，T4–T5 not-started | PASS |
+| JSON 任务追踪 | `feature_list.json` 可解析 | T1–T4 done，T5 not-started | PASS |
 | 差异格式 | 无空白或补丁格式错误 | `git diff --check` 通过 | PASS |
 | 生命周期 runner | 状态、幂等、失败和尺寸锁定通过 | 21 项断言全部 PASS | PASS |
 | 权限 runner | 授权、拒绝、撤销和普通错误分类通过 | 30 项断言全部 PASS | PASS |
@@ -168,6 +190,8 @@
 | T1 真机异常矩阵 | 返回、目标窗关闭、窗口缩放均可恢复 | 用户确认三项均通过 | PASS |
 | T2 真机权限矩阵 | 未授权、手工恢复、自重启兜底 | 用户确认通过 | PASS |
 | T3 真机动态内容 | 连续失败后告警可见且结束页保留 | 最大连续 79 帧失败，AX 告警可见 | PASS |
+| T4 导出状态 runner | 保存锁定、取消、失败重试与复制反馈 | 17 项状态断言和 2 项剪贴板断言全部 PASS | PASS |
+| T4 真机导出 | 保存/取消/重复点击与剪贴板真实粘贴 | 用户确认全部通过 | PASS |
 
 ## Error Log
 
@@ -187,13 +211,14 @@
 | 2026-07-31 | 当前进程没有权限只读打开用户 TCC 数据库 | 1 | 改用 Computer Use 读取系统设置中的实际授权列表 |
 | 2026-07-31 | `StitchingTests` 找不到 `StitchQualityTracker` 和 `insufficientOverlap` | 1 | 预期 RED；下一步实现最小质量状态核心和明确事件 |
 | 2026-07-31 | 仅剩 20px 重叠的合成帧被 Vision 锁为 `dy=-298`，未进入大位移门禁 | 1 | 不重复调图；把 95% 重叠规则提取为纯边界规则并直接测试 |
+| 2026-07-31 | `ExportTests` 找不到 `ExportOperationState` 及保存/复制结果类型 | 1 | 预期 RED；实现 `ImageExport` 内的纯导出状态核心 |
 
 ## 5-Question Reboot Check
 
 | Question | Answer |
 |---|---|
-| Where am I? | Phase 4：M8-T3 已完成，准备独立提交 |
-| Where am I going? | 提交后进入 M8-T4 导出操作状态与错误反馈 |
+| Where am I? | Phase 4：M8-T4 已完成，准备独立提交 |
+| Where am I going? | 提交后进入 M8-T5 总验收与 v0.7.0 收尾 |
 | What's the goal? | M8 按独立 Task 实施和验收 |
 | What have I learned? | 见 `findings.md` |
-| What have I done? | M8-T3 实现、自动化、真机诊断和告警可见性验收均完成 |
+| What have I done? | M8-T4 状态核心、UI、自动化和真机验收均完成 |

@@ -3,9 +3,9 @@
 ## Current Objective
 
 - Product: macOS 任意窗口长截屏工具（规划见 `docs/PLAN.md` v0.3）
-- Current status: M1~M4、M6~M7、M8-T1~T3 已完成；M5 Ollama 可选增强延后
-- Latest milestone: v0.6.1 + M8-T3 拼接质量与动态内容告警
-- Recommended next task: M8-T4 导出操作状态与错误反馈
+- Current status: M1~M4、M6~M7、M8-T1~T4 已完成；M5 Ollama 可选增强延后
+- Latest milestone: v0.6.1 + M8-T4 导出操作状态与错误反馈
+- Recommended next task: M8-T5 总验收与 v0.7.0 收尾
 
 ## M6–M8 Delivered
 
@@ -17,6 +17,7 @@
 - 调试重放：`STITCH_REPLAY_DIR=<debug-dir> swift run StitchingTests`
 - `ImageClipboard`：通过 NSPasteboard 复制最终长图，捕获结束页保留 PNG 保存并新增
   “复制到剪贴板”
+- `ExportOperationState`：保存防重入、取消保留旧结果、保存/复制失败重试和成功元数据
 
 ## Verification Evidence
 
@@ -36,6 +37,8 @@
 | `CapturePermissionTests` | PASS，30 项断言 |
 | 权限真机矩阵 | PASS，未授权、授权后手工恢复、自重启兜底 |
 | 动态内容质量告警 | PASS，最大连续失败 79 帧，结束页 AX 告警可见 |
+| `ExportTests` 导出状态 | PASS，17 项状态断言 |
+| 导出真机矩阵 | PASS，保存/取消/重复点击/再次保存/剪贴板粘贴 |
 
 ## Decisions
 
@@ -46,10 +49,12 @@
   自重启仅作为真实枚举失败后的兜底。
 - 连续 3 帧明确质量失败触发告警；静止帧不误报，成功追加解除，未恢复风险保留到
   结束页。
+- 保存面板出现前同步锁定导出；用户取消不覆盖旧反馈，失败恢复按钮供直接重试。
 
 ## Known Risks
 
-- 捕获会话额外 72px 底部安全区会牺牲最后约 72px 的可见尾部；M8 可评估在结束时安全追加最后帧尾部。
+- 捕获会话额外 72px 底部安全区会牺牲最后约 72px 的可见尾部；通用恢复风险较高，
+  已从 M8 排除并保留为独立研究项。
 - 固定侧栏检测在首次累计滚动达到 8px 后锁定，极端低纹理窗口仍需更多真机样本。
 - 播放中的视频、GIF 或大面积动画会破坏刚性平移假设，可能造成局部撕裂或帧丢弃。
 
@@ -57,5 +62,5 @@
 
 1. 运行 `./init.sh`。
 2. 读取 `feature_list.json`，选择且只实现 feat-009。
-3. 只实施 M8-T4：导出操作状态与错误反馈。
-4. 更新进度、CHANGELOG，并保持仓库可由 `./init.sh` 重启。
+3. 只实施 M8-T5：完整自动化和真机矩阵复核、文档同步、CHANGELOG 与 v0.7.0 标签。
+4. 不在 T5 新增功能；保持仓库可由 `./init.sh` 重启。

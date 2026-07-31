@@ -154,6 +154,22 @@
   已无 LaunchServices 身份，`tccutil` 无法解析，但系统设置确认没有残留可见实例。
 - 最终差异复核发现真实枚举开始前会过早清空手工反馈；成功路径无影响，但失败时会
   丢失重启提示。已改为只有枚举和缩略图路径维持 authorized 后才清除反馈。
+- M8-T4 启动基线 `./init.sh` 全绿，现有 `ExportTests` 只覆盖剪贴板写入—读回与
+  像素尺寸保持；保存进行中、取消、失败、重试及重复触发尚无状态测试。
+- 当前 `StitchSession.save()` 在首次 `await` 前没有保存中门禁，快速连续点击会创建
+  多个并发任务和多个 `NSSavePanel`；UI 按钮也始终可用。
+- `WindowCapture.savePNG()` 已用 `nil` 区分用户取消，现有会话恰好不会覆盖先前消息；
+  这一正确语义需要进入纯状态测试，避免后续把取消误报为失败。
+- 导出反馈当前只有可变字符串，无法验证失败后是否恢复为可重试；适合在现有
+  `ImageExport` target 增加无 AppKit 面板依赖的纯 `ExportOperationState`。
+- `CapturePhase.canExport` 只在成功生成 `finalImage` 后进入，但结束页仍应显式使用
+  会话级 `canExport`（生命周期可导出且最终图存在），使 UI 条件直接表达产品约束。
+- 保存操作在 `StitchSession.save()` 首次挂起前调用 `beginSaving()`，Swift
+  MainActor 上连续创建的 Task 会先完成该同步门禁，因此第二次请求不会创建保存面板。
+- 剪贴板写入是同步 MainActor 操作，没有可感知的中间帧；T4 对复制路径记录明确的
+  成功/失败结果，并在保存面板活动期间禁用复制，避免互相覆盖反馈。
+- 用户真机确认：连续点击只出现一个保存面板；取消不覆盖成功结果；再次保存正常；
+  复制后的长图可在真实应用中粘贴且尺寸不变。T4 自动化与真机验收闭环。
 
 ## Technical Decisions
 
