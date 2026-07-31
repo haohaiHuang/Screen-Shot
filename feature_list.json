@@ -67,10 +67,42 @@
     {
       "id": "feat-009",
       "name": "M8 打磨",
-      "description": "屏幕录制权限引导、无 Ollama 提示、错误处理与状态机完善",
+      "description": "屏幕录制权限引导、捕获生命周期、拼接质量告警、导出错误与状态机完善",
       "dependencies": ["feat-008"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "in-progress",
+      "evidence": "2026-07-31 用户确认 docs/M8_TASKS.md 的 T1→T5 执行顺序；当前仅 M8-T1 进入实施。",
+      "tasks": [
+        {
+          "id": "M8-T1",
+          "name": "捕获生命周期与流异常",
+          "status": "in-progress",
+          "evidence": ""
+        },
+        {
+          "id": "M8-T2",
+          "name": "屏幕录制权限预检与恢复",
+          "status": "not-started",
+          "evidence": ""
+        },
+        {
+          "id": "M8-T3",
+          "name": "拼接质量与动态内容告警",
+          "status": "not-started",
+          "evidence": ""
+        },
+        {
+          "id": "M8-T4",
+          "name": "导出操作状态与错误反馈",
+          "status": "not-started",
+          "evidence": ""
+        },
+        {
+          "id": "M8-T5",
+          "name": "M8 总验收与 v0.7.0 收尾",
+          "status": "not-started",
+          "evidence": ""
+        }
+      ]
     }
   ]
 }
