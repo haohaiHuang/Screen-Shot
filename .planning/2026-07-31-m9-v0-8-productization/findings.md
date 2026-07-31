@@ -35,6 +35,8 @@
 - AI-slop 审查未发现高饱和、多色渐变、装饰性高光或功能插画；玻璃效果仅由同色系低对比渐变、细高光和层间阴影构成。
 - 层级审查中，交叠线框是唯一主元素，外框高光为三级细节；交互状态审查不适用于静态应用图标。
 - `NSWorkspace.shared.icon(forFile:)` 读取正式 `.app` 后得到正确的开放交叠图标，系统额外应用了 macOS 外缘高光和圆角材质；Finder/Dock 实际解析路径验证通过。
+- 正式 Bundle ID 的权限申请、手工检查和重新打开已通过真机回归；窗口选择、长截图、PNG 保存与剪贴板复制也全部通过。
+- 旧 v3 测试身份的 ScreenCapture 授权已精确撤销，对应测试 App 已移入废纸篓；`.build` 中只剩 `com.huanghaohai.screenshot` 正式应用。
 
 ## Technical Decisions
 | Decision | Rationale |

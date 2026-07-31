@@ -225,3 +225,14 @@
 - 重新生成的正式 `.app` 通过 plist 和签名校验；NSWorkspace 实际读取到正确图标，
   Finder 定位、应用启动和系统外缘材质展示通过。
 - M9-T2 已完成，下一项为 M9-T3 正式 Bundle ID 下的权限、截图和导出真机回归。
+
+## 2026-07-31 — M9-T3 稳定权限身份与真机回归完成
+
+- 精确重置正式 Bundle ID `com.huanghaohai.screenshot` 的屏幕录制授权，并从最终
+  `.build/app/Screen-Shot.app` 重新启动。
+- 用户真机确认权限申请、手工检查和重新打开链路通过；窗口选择、长截图、PNG 保存
+  和剪贴板复制也全部通过。
+- 撤销旧 v3 测试身份
+  `com.huanghaohai.screenshot.manualrefreshtest.20260731v3` 的屏幕录制授权，
+  并将对应测试 App 移入废纸篓；`.build` 中只保留正式应用。
+- M9-T3 已完成，下一项为 M9-T4 v0.8.0 总验收与冻结。

@@ -110,7 +110,7 @@
       "description": "完成正式应用图标、稳定应用名称与 Bundle ID、Info.plist 和版本元数据、可重复的标准 .app 打包、本地 ad-hoc 签名、Finder 启动及权限/截图/导出回归；形成 v1.0 干净分支的冻结基线",
       "dependencies": ["feat-009"],
       "status": "in-progress",
-      "evidence": "2026-07-31 用户确认 M 系列只对应 v0.x 开发序列，M9 用于 v0.8.0 产品化收尾；完成后从最终 v0.x 标签创建干净的 v1.0 分支，并从 V1-T01 重新编号。正式 Developer ID 签名和公证不属于本地 v0.8.0 收尾。M9 已按 docs/M9_TASKS.md 拆分为 T1～T4，M9-T1～T2 已完成，当前执行 M9-T3。",
+      "evidence": "2026-07-31 用户确认 M 系列只对应 v0.x 开发序列，M9 用于 v0.8.0 产品化收尾；完成后从最终 v0.x 标签创建干净的 v1.0 分支，并从 V1-T01 重新编号。正式 Developer ID 签名和公证不属于本地 v0.8.0 收尾。M9 已按 docs/M9_TASKS.md 拆分为 T1～T4，M9-T1～T3 已完成，当前执行 M9-T4。",
       "tasks": [
         {
           "id": "M9-T1",
@@ -127,13 +127,13 @@
         {
           "id": "M9-T3",
           "name": "稳定权限身份与真机回归",
-          "status": "in-progress",
-          "evidence": "正式 Bundle ID 应用已启动，待执行权限、截图、保存和复制真机矩阵。"
+          "status": "done",
+          "evidence": "精确重置正式 Bundle ID com.huanghaohai.screenshot 的屏幕录制授权并从最终 .app 重新启动；用户真机确认权限申请、手工检查、重新打开、窗口选择、长截图、PNG 保存和剪贴板复制全部通过。旧 v3 测试身份 com.huanghaohai.screenshot.manualrefreshtest.20260731v3 的 ScreenCapture 授权已撤销，测试 App 移入废纸篓；.build 仅保留正式应用。"
         },
         {
           "id": "M9-T4",
           "name": "v0.8.0 总验收与冻结",
-          "status": "not-started",
+          "status": "in-progress",
           "evidence": ""
         }
       ]
