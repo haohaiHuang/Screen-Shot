@@ -10,8 +10,9 @@ struct ContentView: View {
         Group {
             if let sessionWindow {
                 CaptureSessionView(window: sessionWindow) {
+                    await catalog.refresh()
+                    selection = catalog.windows.first(where: { $0.id == sessionWindow.id })
                     self.sessionWindow = nil
-                    Task { await catalog.refresh() }
                 }
             } else {
                 pickerView
@@ -23,11 +24,9 @@ struct ContentView: View {
             guard newPhase == .active else { return }
             Task { await catalog.refresh() }
         }
-        .onChange(of: catalog.windows) { _, windows in
+        .onReceive(catalog.$windows) { windows in
             guard let selection else { return }
-            if !windows.contains(where: { $0.id == selection.id }) {
-                self.selection = nil
-            }
+            self.selection = windows.first(where: { $0.id == selection.id })
         }
     }
 
@@ -49,7 +48,7 @@ struct ContentView: View {
                 Button("开始截屏") { sessionWindow = selection }
                     .buttonStyle(.glass)
                     .controlSize(.large)
-                    .disabled(selection == nil)
+                    .disabled(selection == nil || catalog.isLoading)
                     .help("进入捕获会话：滚动目标窗口，实时拼接长图")
             }
         }

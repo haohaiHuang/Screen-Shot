@@ -35,6 +35,106 @@ public enum TranslationMeasurer {
         return ShiftMeasurement(dy: -Double(t.ty), dx: Double(t.tx), confidence: observation.confidence)
     }
 
+    /// 固定工具栏、侧栏或页面背景压过滚动内容时，只保留同坐标发生变化的像素再配准。
+    /// 两帧中同一运动元素会分别在旧、新位置留下差异，因此仍保有平移特征；完全静止的
+    /// 窗口装饰则替换为两组弱且不相关的纹理，不再把 Vision 锁在 dy=0。
+    public static func measureMovingContent(
+        previous: CGImage,
+        current: CGImage,
+        staticTolerance: Int = 0,
+        maximumProbeWidth: Int = 128
+    ) throws -> ShiftMeasurement {
+        guard previous.width == current.width,
+              previous.height == current.height,
+              staticTolerance >= 0,
+              maximumProbeWidth > 0 else {
+            throw StitchError.registrationFailed
+        }
+        let probeWidth = min(previous.width, maximumProbeWidth)
+        let probeHeight = max(
+            1,
+            Int(
+                (Double(previous.height) * Double(probeWidth) / Double(previous.width))
+                    .rounded()
+            )
+        )
+        guard let probePrevious = resized(previous, width: probeWidth, height: probeHeight),
+              let probeCurrent = resized(current, width: probeWidth, height: probeHeight),
+              let previousData = tightPixels(probePrevious),
+              let currentData = tightPixels(probeCurrent) else {
+            throw StitchError.registrationFailed
+        }
+
+        var maskedPrevious = Array(previousData)
+        var maskedCurrent = Array(currentData)
+        var minX = probeWidth
+        var minY = probeHeight
+        var maxX = -1
+        var maxY = -1
+        for index in stride(from: 0, to: maskedPrevious.count, by: 4) {
+            var difference = 0
+            for channel in 0..<3 {
+                difference += abs(
+                    Int(maskedPrevious[index + channel])
+                        - Int(maskedCurrent[index + channel])
+                )
+            }
+            if difference <= staticTolerance * 3 {
+                let pixel = index / 4
+                let previousNoise = UInt8((pixel * 31 + 17) % 7)
+                let currentNoise = UInt8((pixel * 47 + 29) % 7)
+                for channel in 0..<3 {
+                    maskedPrevious[index + channel] = previousNoise
+                    maskedCurrent[index + channel] = currentNoise
+                }
+            } else {
+                let pixel = index / 4
+                let x = pixel % probeWidth
+                let y = pixel / probeWidth
+                minX = min(minX, x)
+                minY = min(minY, y)
+                maxX = max(maxX, x)
+                maxY = max(maxY, y)
+            }
+            maskedPrevious[index + 3] = 255
+            maskedCurrent[index + 3] = 255
+        }
+
+        guard maxX >= minX, maxY >= minY else {
+            throw StitchError.registrationFailed
+        }
+        guard let previousImage = image(
+            fromTightPixels: maskedPrevious,
+            width: probeWidth,
+            height: probeHeight
+        ),
+        let currentImage = image(
+            fromTightPixels: maskedCurrent,
+            width: probeWidth,
+            height: probeHeight
+        ) else {
+            throw StitchError.registrationFailed
+        }
+        let motionRect = CGRect(
+            x: minX,
+            y: minY,
+            width: maxX - minX + 1,
+            height: maxY - minY + 1
+        )
+        guard motionRect.width >= 8,
+              motionRect.height >= 8,
+              let croppedPrevious = previousImage.cropping(to: motionRect),
+              let croppedCurrent = currentImage.cropping(to: motionRect) else {
+            throw StitchError.registrationFailed
+        }
+        let measurement = try measure(previous: croppedPrevious, current: croppedCurrent)
+        return ShiftMeasurement(
+            dy: measurement.dy * Double(previous.height) / Double(probeHeight),
+            dx: measurement.dx * Double(previous.width) / Double(probeWidth),
+            confidence: measurement.confidence
+        )
+    }
+
     /// 重叠区像素校验：位移 dy 时两帧的重叠区为 previous[dy..<H] 与 current[0..<H-dy]，
     /// 从中取 s = min(dy, H-dy) 行逐像素比对（previous[dy..<dy+s] vs current[0..<s]）。
     /// 周期性内容（列表行、段落）可能使配准锁错位移倍数且置信度仍为 1.0；
@@ -144,6 +244,53 @@ public enum TranslationMeasurer {
         return (left, right)
     }
 
+    /// 当页面自身带固定背景时，按列统计同坐标实际变化率来寻找左右固定区。
+    /// 运动内容配准已确认存在垂直滚动，此时从边缘向内遇到第一列运动像素即可停止，
+    /// 避免固定顶部/背景让传统“静止误差 vs 滚动误差”把正文也判成侧栏。
+    public static func measureStaticSidesFromMotion(
+        previous: CGImage,
+        current: CGImage,
+        maxWidth: Int,
+        staticTolerance: Int = 0,
+        minimumMovingFraction: Double = 0.01
+    ) -> (left: Int, right: Int) {
+        guard previous.width == current.width,
+              previous.height == current.height,
+              let previousData = tightPixels(previous),
+              let currentData = tightPixels(current) else { return (0, 0) }
+        let width = previous.width
+        let height = previous.height
+        let bytesPerRow = width * 4
+
+        func columnMoves(_ x: Int) -> Bool {
+            var moving = 0
+            var sampled = 0
+            for y in stride(from: 0, to: height, by: 4) {
+                let index = y * bytesPerRow + x * 4
+                var difference = 0
+                for channel in 0..<3 {
+                    difference += abs(
+                        Int(previousData[index + channel])
+                            - Int(currentData[index + channel])
+                    )
+                }
+                if difference > staticTolerance * 3 {
+                    moving += 1
+                }
+                sampled += 1
+            }
+            return sampled > 0 && Double(moving) / Double(sampled) >= minimumMovingFraction
+        }
+
+        var left = 0
+        while left < min(maxWidth, width), !columnMoves(left) { left += 1 }
+        var right = 0
+        while right < min(maxWidth, width - left), !columnMoves(width - 1 - right) {
+            right += 1
+        }
+        return (left, right)
+    }
+
     /// 把图像绘制到紧凑 RGBA 缓冲（消除裁剪共享缓冲/颜色布局差异）
     public static func tightPixels(_ image: CGImage) -> Data? {
         let bpr = image.width * 4
@@ -163,6 +310,39 @@ public enum TranslationMeasurer {
             return true
         }
         return drawn ? data : nil
+    }
+
+    private static func image(fromTightPixels bytes: [UInt8], width: Int, height: Int) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
+    }
+
+    private static func resized(_ image: CGImage, width: Int, height: Int) -> CGImage? {
+        guard image.width != width || image.height != height else { return image }
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .low
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
     }
 }
 
@@ -214,6 +394,9 @@ public final class VisionStitcher {
     public var geometryCalibrationMinShift = 8.0
 
     private var lastFrame: CGImage?
+    /// 固定区域把全帧配准锁零时使用的近邻参考；与最后一次成功追加帧分离，
+    /// 既能跟上静止期间的动态内容，也不会丢失小位移累计。
+    private var motionReferenceFrame: CGImage?
     private var width = 0
     private var sourceWidth = 0
     private var cropLeft = 0
@@ -273,9 +456,15 @@ public final class VisionStitcher {
             current = cropped
         }
 
-        var m = try measureWithBottomCompensation(previous: previous, current: current)
+        var registration = try measureWithMovingContentFallback(
+            previous: previous,
+            current: current
+        )
+        var m = registration.measurement
+        previous = registration.previous
 
         guard m.dy >= minShift else {
+            motionReferenceFrame = current
             if m.dy <= -geometryCalibrationMinShift {
                 return .unexpectedMotion(dy: m.dy)
             }
@@ -298,8 +487,17 @@ public final class VisionStitcher {
             guard m.dy >= geometryCalibrationMinShift else {
                 return .discarded(dy: m.dy)
             }
-            let sides = cropsStaticSides
-                ? TranslationMeasurer.measureStaticSides(
+            let sides: (left: Int, right: Int)
+            if !cropsStaticSides {
+                sides = (0, 0)
+            } else if registration.usedMovingContent {
+                sides = TranslationMeasurer.measureStaticSidesFromMotion(
+                    previous: previous,
+                    current: current,
+                    maxWidth: frame.width / 2
+                )
+            } else {
+                sides = TranslationMeasurer.measureStaticSides(
                     previous: previous,
                     current: current,
                     dy: Int(m.dy.rounded()),
@@ -307,12 +505,13 @@ public final class VisionStitcher {
                     // 实际边界仍由“滚动对齐优于同坐标”首次成立的位置决定。
                     maxWidth: frame.width / 2
                 )
-                : (left: 0, right: 0)
+            }
             let detectedLeft = sides.left >= minimumStaticSideWidth ? sides.left : 0
             let detectedRight = sides.right >= minimumStaticSideWidth ? sides.right : 0
             cropLeft = max(0, detectedLeft - staticSideContentPadding)
             cropRight = max(0, detectedRight - staticSideContentPadding)
             guard cropLeft + cropRight < frame.width,
+                  let initialFrame = fullInitialFrame.flatMap({ cropSides($0) }),
                   let croppedPrevious = cropSides(previous),
                   let croppedCurrent = cropSides(current) else {
                 throw StitchError.registrationFailed
@@ -325,12 +524,12 @@ public final class VisionStitcher {
             )
             stableMargin = measured
             let initialBottom = effectiveBottomInset(measured: measured, frameHeight: croppedPrevious.height)
-            guard let initial = croppedPrevious.cropping(
+            guard let initial = initialFrame.cropping(
                 to: CGRect(
                     x: 0,
                     y: 0,
-                    width: croppedPrevious.width,
-                    height: croppedPrevious.height - initialBottom
+                    width: initialFrame.width,
+                    height: initialFrame.height - initialBottom
                 )
             ) else {
                 throw StitchError.registrationFailed
@@ -344,8 +543,15 @@ public final class VisionStitcher {
             previous = croppedPrevious
             current = croppedCurrent
             lastFrame = croppedPrevious
-            m = try measureWithBottomCompensation(previous: previous, current: current)
+            motionReferenceFrame = croppedPrevious
+            registration = try measureWithMovingContentFallback(
+                previous: previous,
+                current: current
+            )
+            m = registration.measurement
+            previous = registration.previous
             guard m.dy >= minShift else {
+                motionReferenceFrame = current
                 if m.dy <= -geometryCalibrationMinShift {
                     return .unexpectedMotion(dy: m.dy)
                 }
@@ -371,7 +577,15 @@ public final class VisionStitcher {
         guard usedHeight + newPixels <= maxTotalHeight else {
             return .limitReached(totalHeight: usedHeight)
         }
-        guard TranslationMeasurer.verifyOverlap(previous: previous, current: current, dy: newPixels) else {
+        // 运动兜底已通过 128px/320px 两级位移一致性、水平漂移、置信度和重叠门禁；
+        // 固定背景或视频会让逐像素校验必然失败，因此仅普通配准继续使用像素校验。
+        let overlapVerified = registration.usedMovingContent
+            || TranslationMeasurer.verifyOverlap(
+                previous: previous,
+                current: current,
+                dy: newPixels
+            )
+        guard overlapVerified else {
             return .verificationFailed(dy: m.dy)
         }
 
@@ -398,6 +612,7 @@ public final class VisionStitcher {
 
         cumulativeShift = proposedCumulative
         lastFrame = current
+        motionReferenceFrame = current
         segmentCount += 1
         return .appended(newPixels: newPixels, confidence: m.confidence)
     }
@@ -417,6 +632,7 @@ public final class VisionStitcher {
 
     public func reset() {
         lastFrame = nil
+        motionReferenceFrame = nil
         canvas = nil
         previewCanvas = nil
         capacity = 0
@@ -457,6 +673,51 @@ public final class VisionStitcher {
             }
         }
         return measurement
+    }
+
+    private struct Registration {
+        let measurement: ShiftMeasurement
+        let previous: CGImage
+        let usedMovingContent: Bool
+    }
+
+    private func measureWithMovingContentFallback(
+        previous: CGImage,
+        current: CGImage
+    ) throws -> Registration {
+        let measurement = try measureWithBottomCompensation(
+            previous: previous,
+            current: current
+        )
+        guard measurement.dy < minShift,
+              let motionReferenceFrame,
+              motionReferenceFrame.width == current.width,
+              motionReferenceFrame.height == current.height,
+              let quickMeasurement = try? TranslationMeasurer.measureMovingContent(
+                  previous: motionReferenceFrame,
+                  current: current
+              ),
+              quickMeasurement.dy >= minShift,
+              let movingMeasurement = try? TranslationMeasurer.measureMovingContent(
+                  previous: motionReferenceFrame,
+                  current: current,
+                  maximumProbeWidth: 320
+              ),
+              movingMeasurement.dy >= minShift,
+              abs(quickMeasurement.dy - movingMeasurement.dy)
+                  <= max(4, abs(movingMeasurement.dy) * 0.08),
+              abs(movingMeasurement.dx) <= max(8, Double(current.width) * 0.01) else {
+            return Registration(
+                measurement: measurement,
+                previous: previous,
+                usedMovingContent: false
+            )
+        }
+        return Registration(
+            measurement: movingMeasurement,
+            previous: motionReferenceFrame,
+            usedMovingContent: true
+        )
     }
 
     private func cropSides(_ frame: CGImage) -> CGImage? {
@@ -637,6 +898,7 @@ public final class VisionStitcher {
         usedHeight = frame.height
         previewUsed = previewHeight(for: frame.height)
         lastFrame = frame
+        motionReferenceFrame = frame
         segmentCount = 1
     }
 

@@ -3,9 +3,9 @@
 ## Current Objective
 
 - Product: macOS 任意窗口长截屏工具（规划见 `docs/PLAN.md` v0.3）
-- Current status: M1~M4、M6~M7、M8-T1~T4 已完成；M5 Ollama 可选增强延后
-- Latest milestone: v0.6.1 + M8-T4 导出操作状态与错误反馈
-- Recommended next task: M8-T5 总验收与 v0.7.0 收尾
+- Current status: M1~M4、M6~M8 已完成；M5 Ollama 可选增强延后
+- Latest milestone: v0.7.0 / M8 稳定性打磨
+- Recommended next task: `feat-010` / M9 动态内容稳定截取
 
 ## M6–M8 Delivered
 
@@ -18,6 +18,8 @@
 - `ImageClipboard`：通过 NSPasteboard 复制最终长图，捕获结束页保留 PNG 保存并新增
   “复制到剪贴板”
 - `ExportOperationState`：保存防重入、取消保留旧结果、保存/复制失败重试和成功元数据
+- 窗口尺寸异常恢复：返回前刷新并替换最新 `WindowInfo`，避免重试复用旧画布
+- 固定背景配准兜底：128px 快筛 + 320px 精测，以运动像素完成首接缝自举
 
 ## Verification Evidence
 
@@ -39,6 +41,8 @@
 | 动态内容质量告警 | PASS，最大连续失败 79 帧，结束页 AX 告警可见 |
 | `ExportTests` 导出状态 | PASS，17 项状态断言 |
 | 导出真机矩阵 | PASS，保存/取消/重复点击/再次保存/剪贴板粘贴 |
+| Tabbit 3,528 帧固定背景重放 | PASS，1409×611 → 1409×774 |
+| 窗口缩放失败后返回重试 | 用户真机 PASS |
 
 ## Decisions
 
@@ -50,17 +54,19 @@
 - 连续 3 帧明确质量失败触发告警；静止帧不误报，成功追加解除，未恢复风险保留到
   结束页。
 - 保存面板出现前同步锁定导出；用户取消不覆盖旧反馈，失败恢复按钮供直接重试。
+- 视频、GIF 和窗口动画的稳定帧采样与动态区域冻结不扩入 M8，独立列为 M9。
 
 ## Known Risks
 
 - 捕获会话额外 72px 底部安全区会牺牲最后约 72px 的可见尾部；通用恢复风险较高，
   已从 M8 排除并保留为独立研究项。
 - 固定侧栏检测在首次累计滚动达到 8px 后锁定，极端低纹理窗口仍需更多真机样本。
-- 播放中的视频、GIF 或大面积动画会破坏刚性平移假设，可能造成局部撕裂或帧丢弃。
+- 播放中的视频、GIF 或大面积动画会破坏刚性平移假设，当前可能造成局部叠影或
+  帧丢弃；M8 只检测并告警，M9 负责稳定帧采样和动态区域单帧冻结。
 
 ## Next Session Startup
 
 1. 运行 `./init.sh`。
-2. 读取 `feature_list.json`，选择且只实现 feat-009。
-3. 只实施 M8-T5：完整自动化和真机矩阵复核、文档同步、CHANGELOG 与 v0.7.0 标签。
-4. 不在 T5 新增功能；保持仓库可由 `./init.sh` 重启。
+2. 读取 `feature_list.json`，选择且只实现 `feat-010`。
+3. 先拆分 M9 Task 与验收矩阵，再实现稳定帧采样、动态区域检测和单帧冻结。
+4. 保持普通静态页面、固定栏和多栏页面的既有回归不变。

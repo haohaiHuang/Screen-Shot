@@ -516,6 +516,95 @@ do {
         check(false, "多栏固定区回归场景未产出图像")
     }
 
+    // 固定侧栏、顶部工具栏和页面点阵背景会共同压过滚动内容，使全帧配准永远锁在
+    // dy=0；这是返回后重新开始真机失败的最小确定性模型。
+    print("--- 固定背景下的配准自举 ---")
+    let bootstrapLeft = 300
+    let bootstrapTop = 180
+    let bootstrapWidth = bootstrapLeft + width
+    let bootstrapBPR = bootstrapWidth * 4
+    func fixedBackdropFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(bootstrapBPR * frameHeight)
+        for localY in 0..<frameHeight {
+            for x in 0..<bootstrapWidth {
+                let base = 24 + ((x / 12 + localY / 12) % 2) * 5
+                var pixel = [UInt8(base), UInt8(base), UInt8(base), 255]
+                if x >= bootstrapLeft, localY >= bootstrapTop {
+                    let sourceY = offset + localY - bootstrapTop
+                    let contentX = x - bootstrapLeft
+                    let index = sourceY * bpr + contentX * 4
+                    pixel = Array(tallRows[index..<(index + 4)])
+                }
+                bytes.append(contentsOf: pixel)
+            }
+        }
+        return imageFromBytes(bytes, width: bootstrapWidth, height: frameHeight)
+    }
+
+    let bootstrapOffsets = [0, 60, 150, 300]
+    let bootstrapFrames = bootstrapOffsets.map(fixedBackdropFrame)
+    let rawBootstrap = try TranslationMeasurer.measure(
+        previous: bootstrapFrames[0],
+        current: bootstrapFrames[1]
+    )
+    check(
+        abs(rawBootstrap.dy) < 1,
+        "固定背景使全帧配准锁到 dy≈0（自举回归前提）",
+        "实际 dy=\(String(format: "%.2f", rawBootstrap.dy))"
+    )
+    let bootstrapContentRect = CGRect(
+        x: bootstrapLeft,
+        y: bootstrapTop,
+        width: width,
+        height: frameHeight - bootstrapTop
+    )
+    let directBootstrap = try TranslationMeasurer.measure(
+        previous: bootstrapFrames[0].cropping(to: bootstrapContentRect)!,
+        current: bootstrapFrames[1].cropping(to: bootstrapContentRect)!
+    )
+    check(
+        abs(directBootstrap.dy - 60) < 2,
+        "仅滚动内容区域可测得 dy=60（自举回归前提）",
+        "实际 dy=\(String(format: "%.2f", directBootstrap.dy))"
+    )
+    let movingBootstrap = try TranslationMeasurer.measureMovingContent(
+        previous: bootstrapFrames[0],
+        current: bootstrapFrames[1]
+    )
+    check(
+        abs(movingBootstrap.dy - 60) < 2 && abs(movingBootstrap.dx) < 8,
+        "运动像素配准恢复真实滚动 dy=60",
+        "实际 dy=\(String(format: "%.2f", movingBootstrap.dy)) "
+            + "dx=\(String(format: "%.2f", movingBootstrap.dx))"
+    )
+    let movingSides = TranslationMeasurer.measureStaticSidesFromMotion(
+        previous: bootstrapFrames[0],
+        current: bootstrapFrames[1],
+        maxWidth: bootstrapWidth / 2
+    )
+    check(
+        movingSides.left == bootstrapLeft && movingSides.right == 0,
+        "运动列边界识别固定左栏 \(bootstrapLeft)px",
+        "实际 left=\(movingSides.left), right=\(movingSides.right)"
+    )
+    let bootstrapStitcher = VisionStitcher()
+    bootstrapStitcher.cropsStaticSides = true
+    bootstrapStitcher.preservesStaticSides = true
+    var bootstrapEvents = [StitchEvent]()
+    for frame in bootstrapFrames {
+        bootstrapEvents.append(try bootstrapStitcher.appendFrame(frame))
+    }
+    if let bootstrapImage = bootstrapStitcher.stitchedImage() {
+        check(
+            bootstrapImage.width == bootstrapWidth && bootstrapImage.height > frameHeight,
+            "固定背景场景完成自举并产出长图",
+            "实际 \(bootstrapImage.width)×\(bootstrapImage.height)，事件 \(bootstrapEvents)"
+        )
+    } else {
+        check(false, "固定背景场景未产出图像")
+    }
+
     // 侧栏首帧也必须与中间内容使用同一有效高度。否则 macOS 窗口底部圆角会在
     // 中间内容已经进入第二屏后才结束，形成一对黑色补边。
     let roundedBottom = 40
@@ -644,12 +733,19 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
     print("--- 真机帧重放 ---")
     do {
         let directory = URL(fileURLWithPath: replayPath)
-        let frameURLs = try FileManager.default.contentsOfDirectory(
+        let allFrameURLs = try FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: nil
         )
         .filter { $0.lastPathComponent.hasPrefix("frame-") && $0.pathExtension == "png" }
         .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let replayStart = Int(
+            ProcessInfo.processInfo.environment["STITCH_REPLAY_START"] ?? ""
+        ) ?? 0
+        let replayLimit = Int(
+            ProcessInfo.processInfo.environment["STITCH_REPLAY_LIMIT"] ?? ""
+        ) ?? allFrameURLs.count
+        let frameURLs = Array(allFrameURLs.dropFirst(replayStart).prefix(replayLimit))
 
         let replay = VisionStitcher()
         replay.cropsStaticSides = true
@@ -657,16 +753,26 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
         replay.staticSideContentPadding = 24
         replay.bottomSafetyInset = 72
         var sourceWidth: Int?
+        var sourceHeight: Int?
+        var interestingEvents = [String]()
         for url in frameURLs {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             sourceWidth = sourceWidth ?? image.width
-            _ = try replay.appendFrame(image)
+            sourceHeight = sourceHeight ?? image.height
+            let event = try replay.appendFrame(image)
+            if interestingEvents.count < 12 {
+                if case .discarded = event {
+                    // 静止/锁零帧不占诊断摘要。
+                } else {
+                    interestingEvents.append("\(url.lastPathComponent): \(event)")
+                }
+            }
         }
 
-        guard let output = replay.stitchedImage(), let sourceWidth else {
+        guard let output = replay.stitchedImage(), let sourceWidth, let sourceHeight else {
             throw StitchError.registrationFailed
         }
         let outputURL = URL(fileURLWithPath:
@@ -686,9 +792,13 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
             throw CocoaError(.fileWriteUnknown)
         }
         check(frameURLs.count > 1, "重放读取 \(frameURLs.count) 帧")
+        print("重放关键事件：\(interestingEvents)")
         check(output.width == sourceWidth,
               "真机完整窗口宽度已保留：\(output.width)px = \(sourceWidth)px")
-        check(output.height > 880, "真机重放产出长图：\(output.width)×\(output.height)px")
+        check(
+            output.height > sourceHeight,
+            "真机重放产出长图：\(output.width)×\(output.height)px > 首屏 \(sourceHeight)px"
+        )
         print("重放输出：\(outputURL.path)")
     } catch {
         failures += 1

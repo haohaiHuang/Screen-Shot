@@ -5,9 +5,9 @@ import SwiftUI
 struct CaptureSessionView: View {
     @StateObject private var session: StitchSession
     @State private var isLeaving = false
-    let onBack: () -> Void
+    let onBack: () async -> Void
 
-    init(window: WindowInfo, onBack: @escaping () -> Void) {
+    init(window: WindowInfo, onBack: @escaping () async -> Void) {
         _session = StateObject(wrappedValue: StitchSession(window: window))
         self.onBack = onBack
     }
@@ -86,7 +86,7 @@ struct CaptureSessionView: View {
                     isLeaving = true
                     Task {
                         await session.cancel()
-                        onBack()
+                        await onBack()
                     }
                 }
                     .buttonStyle(.glass)
