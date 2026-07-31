@@ -1,3 +1,4 @@
+import CapturePermission
 import SwiftUI
 
 /// 窗口选择器：缩略图网格，点选目标窗口
@@ -19,23 +20,27 @@ struct WindowPickerView: View {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.glass)
-                .disabled(catalog.isLoading)
+                .disabled(catalog.isLoading || !catalog.permissionState.canEnumerateWindows)
             }
 
-            if let error = catalog.errorMessage {
+            if catalog.permissionState == .denied {
+                permissionRequiredView
+            } else if let error = catalog.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("打开屏幕录制设置") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
-                }
-                .buttonStyle(.glass)
             }
 
-            if catalog.isLoading {
-                ProgressView("正在枚举窗口…")
+            if catalog.isLoading || catalog.permissionState == .checking {
+                ProgressView(
+                    catalog.permissionState == .checking
+                        ? "正在检查屏幕录制权限…"
+                        : "正在枚举窗口…"
+                )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if catalog.permissionState == .denied {
+                Spacer()
             } else if catalog.windows.isEmpty && catalog.errorMessage == nil {
                 ContentUnavailableView("没有可用窗口", systemImage: "macwindow.on.rectangle", description: Text("请确认其他应用有打开的窗口，然后点击刷新"))
             } else {
@@ -54,6 +59,67 @@ struct WindowPickerView: View {
                 }
             }
         }
+    }
+
+    private var permissionRequiredView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(
+                "需要屏幕录制权限才能读取并截取其他应用窗口。",
+                systemImage: "rectangle.inset.filled.and.person.filled"
+            )
+            .font(.callout)
+            .foregroundStyle(.orange)
+
+            Text(
+                catalog.hasRequestedPermission
+                    ? "请在系统设置中允许本应用，然后点击“退出并重新打开”使权限生效。"
+                    : "首次使用可点击“请求权限”。如果系统不再弹出提示，请前往系统设置开启。"
+            )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if let error = catalog.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            if let feedback = catalog.permissionFeedback {
+                Label(feedback, systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack {
+                if catalog.hasRequestedPermission {
+                    Button("退出并重新打开") {
+                        catalog.relaunchApplication()
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(catalog.isLoading)
+
+                    Button("重新检查状态") {
+                        Task { await catalog.recheckPermission() }
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(catalog.isLoading)
+                } else {
+                    Button("请求权限") {
+                        Task { await catalog.requestPermission() }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(catalog.isLoading)
+                }
+
+                Button("打开屏幕录制设置") {
+                    guard let url = URL(
+                        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                    ) else { return }
+                    NSWorkspace.shared.open(url)
+                }
+                .buttonStyle(.glass)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

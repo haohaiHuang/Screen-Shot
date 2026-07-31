@@ -47,6 +47,82 @@
   - 用户真机验证捕获中返回、关闭目标窗口、改变窗口尺寸三条路径均通过。
   - 同步 `feature_list.json`、正式进度和当前架构，M8-T1 已具备独立提交条件。
 
+### Phase 4: M8-T2 屏幕录制权限预检与恢复
+
+- **Status:** in_progress
+- Actions:
+  - 用户要求继续下一项，范围锁定为权限预检与恢复。
+  - 审计 `WindowCatalog`、窗口选择器和系统 CoreGraphics 权限 API。
+  - 确认现有实现没有 preflight，且普通枚举/缩略图错误被权限猜测覆盖。
+  - 新增独立权限状态核心与无框架测试 runner。
+  - 窗口枚举前接入 preflight，权限请求改为显式用户动作。
+  - 从系统设置返回应用时自动检查；权限撤销会清空窗口和过期选择。
+  - 普通枚举和缩略图失败保留独立错误，不再猜测为权限问题。
+  - 真机节点发现 `swift run` 没有独立 `.app`/bundle 身份，系统设置不会稳定显示
+    Screen-Shot；当前进程由 ChatGPT/Codex host 启动，不能要求用户撤销宿主权限。
+  - 经用户同意，在 `.build/m8-permission-test-v1/` 生成并打开隔离的
+    `Screen-Shot Dev.app`；稳定 Bundle ID 和 ad-hoc bundle 签名校验通过，不进入 Git。
+  - 用户真机发现授权通过后 UI 不会自动恢复，进入授权后状态同步修复。
+  - 新增权限重检协调器：运行中到达的重检合并到下一轮，并保留一次性授权提示。
+  - 权限请求结束后无条件重新检查；系统允许结果可直接驱动一次真实窗口枚举，
+    枚举失败时仍以最新 preflight 区分权限与普通错误。
+  - 权限 runner 扩展到 24 项断言并通过。
+  - 重建 `.build/m8-permission-test-v2/Screen-Shot Dev.app`，使用固定
+    designated requirement；签名严格校验通过并已打开供复测。
+  - 用户复测确认请求按钮是一次性且授权后仍不刷新。
+  - 首次请求后按钮改为“重新检查权限”；合并重检不再丢弃当前批次的授权提示。
+  - 临时加入 `[DEBUG-permission-f47a]` 定点日志，第三版仅记录 request、preflight
+    和 ScreenCaptureKit 枚举成败，复测后必须移除。
+  - v3 自动与手工重检均失败；退出后读取日志，确认 request/preflight 始终为 false，
+    ScreenCaptureKit 未执行，问题定位为旧 TCC 记录与后续测试签名身份不匹配。
+  - 下一轮改用首次即固定签名要求的全新 Bundle ID，不重置现有 TCC。
+  - v4 用户反馈点击无可见反应；实时日志证明动作已执行，但系统 request/preflight
+    均返回 false。下一步检查系统设置是否新增 `Screen-Shot Permission Test` 条目。
+  - 不重置权限，关闭并重开同一 v4 后 preflight=true、窗口枚举成功；确认该系统
+    必须重启应用进程才能让屏幕录制授权生效。
+  - T2 恢复交互改为真实系统行为：请求后提示在设置中允许，再“退出并重新打开”；
+    删除无效的同进程“重新检查权限”路径。
+  - 新增 `.app` 自重启入口和重启失败错误；非 `.app` 开发运行方式会提示手动重启。
+  - 移除 `[DEBUG-permission-f47a]` 临时定点日志。
+  - v5 真机验证“退出并重新打开”成功，重启后授权和窗口列表恢复。
+  - 明确选择“以后”不做定时轮询；保留启动、scene active 和显式操作三类检查触发。
+  - 根据用户反馈补回“重新检查状态”按钮；未授权时显示明确结果，同时保留
+    “退出并重新打开”和系统设置入口。
+  - 用户要求清理 v1–v5 测试实例和既有测试授权，重新验证手工刷新；已核对目标目录、
+    当前运行进程和两个测试 Bundle ID，待执行精确清理。
+  - 关闭全部旧测试进程，精确重置两个测试 Bundle ID；v1–v5 目录已用系统 `trash`
+    移入废纸篓，可恢复，项目源码和 ChatGPT 权限未受影响。
+  - 完整 `./init.sh` 和差异检查通过。
+  - 仅创建并打开全新的 `.build/m8-permission-manual-refresh/` 测试包，使用未注册过的
+    Bundle ID `com.huanghaohai.screenshot.manualrefreshtest.20260731`，严格签名校验通过。
+  - 用户真机确认重启恢复有效，但“重新检查状态”没有可见反馈。
+  - 新增回归断言后 `CapturePermissionTests` 按预期 RED：缺少
+    `ScreenCapturePermissionFeedback`；随后实现同步 preflight 反馈，并让异步目录刷新
+    只负责后续枚举，不再决定手工反馈是否出现。
+  - 权限 runner 增至 30 项并全绿；旧手工刷新测试实例及其独立授权已清理。
+  - 创建并打开修复版 `.build/m8-permission-manual-refresh-v2/`，使用全新 Bundle ID
+    `com.huanghaohai.screenshot.manualrefreshtest.20260731v2`，等待最终真机复测。
+  - 用户复测仍认为“重新检查状态”无效；Computer Use 确认当前运行的确是 v2 测试包，
+    按钮可点击，且点击前后均显示相同的未授权说明。根因从“动作未执行”收敛为
+    “相同检查结果没有新的可见反馈”。
+  - 继续复核发现手工检查仍被进程内旧 preflight 拦截；改为用户点击时允许一次真实
+    ScreenCaptureKit 枚举，枚举成功直接恢复，失败才维持拒绝并提示重启。
+  - 将协调器语义从 `authorizationHint` 收紧为 `enumerationAllowed`，权限 runner
+    30 项断言全部通过，差异格式检查通过。
+  - `./init.sh` 完整通过。
+  - 创建固定 designated requirement 的全新 v3 测试包；授权后未重启进程，手工真实
+    枚举成功，Computer Use 确认界面直接恢复为窗口列表。重启路径降级为枚举失败兜底。
+  - 用户确认 M8-T2 真机测试通过。
+  - 精确撤销 v2 ScreenCapture 授权并将 v2 测试 App 移入废纸篓；Computer Use 检查
+    系统设置授权列表，确认仅保留必要的 v3 Screen-Shot 测试实例，其他应用权限未改动。
+  - 同步 `feature_list.json`、正式进度、架构、README、交接和项目状态，M8-T2 准备提交。
+  - 最终差异审查修复失败兜底提示过早清空：仅在真实枚举成功并保持 authorized 后
+    清除手工反馈，枚举失败继续显示重启说明。
+  - 用户确认重开后 v4 已是授权状态，并明确要求清理后重测首次授权。
+  - 校验目标 Bundle ID 后，仅对
+    `com.huanghaohai.screenshot.permissiontest` 执行 `tccutil reset ScreenCapture`；
+    重启同一测试包，日志确认 preflight=false，当前已回到真实未授权初始状态。
+
 ## Test Results
 
 | Check | Expected | Actual | Status |
@@ -55,6 +131,7 @@
 | JSON 任务追踪 | `feature_list.json` 可解析 | `jq empty` 通过，5 个 Task 均为 not-started | PASS |
 | 差异格式 | 无空白或补丁格式错误 | `git diff --check` 通过 | PASS |
 | 生命周期 runner | 状态、幂等、失败和尺寸锁定通过 | 21 项断言全部 PASS | PASS |
+| 权限 runner | 授权、拒绝、撤销和普通错误分类通过 | 15 项断言全部 PASS | PASS |
 | 完整基线 | 所有产品与回归测试通过 | `./init.sh` PASS | PASS |
 | T1 真机异常矩阵 | 返回、目标窗关闭、窗口缩放均可恢复 | 用户确认三项均通过 | PASS |
 
@@ -64,6 +141,16 @@
 |---|---|---:|---|
 | 2026-07-31 | `CaptureLifecycleTests` 的全局失败计数受 MainActor 隔离，断言函数非隔离 | 1 | 给 `check` 添加 `@MainActor` |
 | 2026-07-31 | Swift 6 禁止对 `Any` 直接做总会成功的 `CFDictionary` 条件桥接 | 1 | 先解码为 `NSDictionary`，再显式桥接给 `CGRect` |
+| 2026-07-31 | 系统设置中没有 Screen-Shot 权限项 | 1 | 确认 `swift run` 仅产出无 bundle 身份的裸可执行文件；需独立测试 `.app` 才能完成 T2 权限切换真机验收 |
+| 2026-07-31 | 临时 `.app` 构建命令因包含删除旧目录被安全策略拒绝 | 1 | 不做覆盖或删除，改用新的版本化 `.build/m8-permission-test-v1/` 目录 |
+| 2026-07-31 | 统一日志无 TCC 返回值，LLDB 附加测试进程受调试权限限制 | 1 | 停止运行时探测，改在纯状态核心建立“加载中重检不可丢失”的回归测试 |
+| 2026-07-31 | 记录 v4 结果时误把两个计划文件的补丁上下文混用 | 1 | 分别读取 findings/progress 末尾后拆分更新 |
+| 2026-07-31 | 自重启交互的跨文件补丁分段格式无效 | 1 | 拆分为权限模块、目录、界面和文档四个独立补丁 |
+| 2026-07-31 | 手工检查入口补丁的目录上下文位置不匹配 | 1 | 读取当前文件后按实际顺序添加 published 状态、方法和界面 |
+| 2026-07-31 | 手工检查反馈回归测试找不到 `ScreenCapturePermissionFeedback` | 1 | 预期 RED；新增纯反馈逻辑并接入目录手工检查 |
+| 2026-07-31 | Computer Use 首次点击参数误放在 `target.element_index` | 1 | 按技能接口改为顶层 `element_index`，点击成功 |
+| 2026-07-31 | 三个已删除测试 App 的 Bundle ID 无法被 `tccutil` 解析 | 1 | 不做全局 reset；通过系统设置授权列表确认无残留，仅精确撤销仍可解析的 v2 |
+| 2026-07-31 | 当前进程没有权限只读打开用户 TCC 数据库 | 1 | 改用 Computer Use 读取系统设置中的实际授权列表 |
 
 ## 5-Question Reboot Check
 

@@ -22,11 +22,11 @@ ScreenCaptureKit 捕获帧流，并使用 Vision 配准实时拼接成长图。
 swift run ScreenShot
 ```
 
-`./init.sh` 是标准验证入口，会执行构建和 `StitchingTests`。由于包内有多个
+`./init.sh` 是标准验证入口，会执行构建及全部无框架测试 runner。由于包内有多个
 executable target，启动应用时必须明确写 `swift run ScreenShot`。
 
-首次捕获窗口时，macOS 会请求屏幕录制权限。授权后若窗口列表或缩略图仍为空，
-请重新启动应用。
+首次捕获窗口时，macOS 会请求屏幕录制权限。授权后可点击“重新检查状态”直接尝试
+恢复窗口列表；如果系统仍未让当前进程生效，再点击“退出并重新打开”。
 
 ## 使用流程
 
@@ -70,7 +70,9 @@ Sources/ScreenShot/
 ├── CaptureEngine/      SCStream 实时帧流
 └── CaptureSession/     捕获状态机和实时预览
 Sources/ImageExport/     macOS 系统剪贴板图像导出
+Sources/CapturePermission/ 屏幕录制权限状态与错误分类
 Sources/Stitching/      Vision 配准与增量长图画布
+Tests/CapturePermissionTests/ 权限状态与重检协调测试
 Tests/ExportTests/      剪贴板写入—读回测试
 Tests/StitchingTests/   合成序列测试和可选真机帧重放
 ```

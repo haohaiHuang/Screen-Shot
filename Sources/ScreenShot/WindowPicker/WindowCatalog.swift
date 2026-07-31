@@ -1,6 +1,8 @@
+import AppKit
+import CapturePermission
+import CoreGraphics
 import Foundation
 import ScreenCaptureKit
-import CoreGraphics
 
 /// 可选择的窗口条目（对 SCWindow 的轻量封装）
 struct WindowInfo: Identifiable, Hashable {
@@ -21,15 +23,43 @@ final class WindowCatalog: ObservableObject {
     @Published private(set) var windows: [WindowInfo] = []
     @Published private(set) var thumbnails: [CGWindowID: CGImage] = [:]
     @Published private(set) var isLoading = false
-    /// 权限拒绝或其他错误的用户可读描述；nil 表示正常
-    @Published private(set) var errorMessage: String?
+    @Published private(set) var permissionState: ScreenCapturePermissionState = .checking
+    @Published private(set) var hasRequestedPermission = false
+    @Published private(set) var permissionFeedback: String?
+    @Published private(set) var issue: WindowCatalogIssue?
+
+    var errorMessage: String? { issue?.message }
 
     private static let thumbWidth = 320
+    private var permissionFlow = ScreenCapturePermissionFlow()
+    private var refreshCoordinator = PermissionRefreshCoordinator()
 
-    func refresh() async {
+    func refresh(enumerationAllowed: Bool = false) async {
+        guard refreshCoordinator.request(enumerationAllowed: enumerationAllowed) else { return }
         isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
+
+        var currentEnumerationAllowed = enumerationAllowed
+        while true {
+            await performRefresh(enumerationAllowed: currentEnumerationAllowed)
+            let decision = refreshCoordinator.complete()
+            guard decision.shouldRefresh else { break }
+            currentEnumerationAllowed = decision.enumerationAllowed
+        }
+        isLoading = false
+    }
+
+    private func performRefresh(enumerationAllowed: Bool) async {
+        issue = nil
+        permissionFlow.beginCheck()
+        permissionState = permissionFlow.state
+        let preflightGranted = CGPreflightScreenCaptureAccess()
+        let isAuthorized = enumerationAllowed || preflightGranted
+        guard permissionFlow.resolve(isAuthorized: isAuthorized) else {
+            permissionState = permissionFlow.state
+            clearContent()
+            return
+        }
+        permissionState = permissionFlow.state
 
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -50,9 +80,64 @@ final class WindowCatalog: ObservableObject {
                 }
 
             await loadThumbnails()
+            if permissionState == .authorized {
+                permissionFeedback = nil
+            }
         } catch {
-            windows = []
-            errorMessage = "无法读取窗口列表：\(error.localizedDescription)。请检查「系统设置 → 隐私与安全性 → 屏幕录制」中是否已允许本应用。"
+            let preflightAfterFailure = CGPreflightScreenCaptureAccess()
+            if !preflightAfterFailure {
+                _ = permissionFlow.resolve(isAuthorized: false)
+                permissionState = permissionFlow.state
+                clearContent()
+            } else {
+                windows = []
+                thumbnails = [:]
+                issue = .enumerationFailed(error.localizedDescription)
+            }
+        }
+    }
+
+    func requestPermission() async {
+        guard !isLoading else { return }
+        isLoading = true
+        issue = nil
+
+        let requestGranted = CGRequestScreenCaptureAccess()
+        hasRequestedPermission = true
+        isLoading = false
+        await refresh(enumerationAllowed: requestGranted)
+    }
+
+    func recheckPermission() async {
+        let isAuthorized = CGPreflightScreenCaptureAccess()
+        permissionFeedback = ScreenCapturePermissionFeedback.manualCheckMessage(
+            isAuthorized: isAuthorized
+        )
+        // macOS 可能在当前进程内继续返回旧的 preflight 结果。手工检查时允许
+        // ScreenCaptureKit 做一次真实枚举；只有真实枚举也失败才维持拒绝状态。
+        await refresh(enumerationAllowed: true)
+    }
+
+    func relaunchApplication() {
+        let appURL = Bundle.main.bundleURL
+        guard appURL.pathExtension == "app" else {
+            issue = .relaunchFailed("当前开发运行方式不是独立 .app，请手动退出后重新打开。")
+            return
+        }
+
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(
+            at: appURL,
+            configuration: configuration
+        ) { [weak self] _, error in
+            Task { @MainActor in
+                if let error {
+                    self?.issue = .relaunchFailed(error.localizedDescription)
+                } else {
+                    NSApplication.shared.terminate(nil)
+                }
+            }
         }
     }
 
@@ -70,9 +155,19 @@ final class WindowCatalog: ObservableObject {
             }
         }
         thumbnails = result
-        // 全部失败通常是屏幕录制权限缺失
         if result.isEmpty && !windows.isEmpty {
-            errorMessage = "无法捕获窗口画面。请在「系统设置 → 隐私与安全性 → 屏幕录制」中允许本应用后点击刷新。"
+            if !CGPreflightScreenCaptureAccess() {
+                _ = permissionFlow.resolve(isAuthorized: false)
+                permissionState = permissionFlow.state
+                clearContent()
+            } else {
+                issue = .thumbnailCaptureFailed
+            }
         }
+    }
+
+    private func clearContent() {
+        windows = []
+        thumbnails = [:]
     }
 }

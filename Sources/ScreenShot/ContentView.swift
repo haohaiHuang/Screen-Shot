@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var catalog = WindowCatalog()
     @State private var selection: WindowInfo?
     @State private var sessionWindow: WindowInfo?
@@ -18,6 +19,16 @@ struct ContentView: View {
         }
         .padding(20)
         .frame(minWidth: 640, minHeight: 480)
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            Task { await catalog.refresh() }
+        }
+        .onChange(of: catalog.windows) { _, windows in
+            guard let selection else { return }
+            if !windows.contains(where: { $0.id == selection.id }) {
+                self.selection = nil
+            }
+        }
     }
 
     private var pickerView: some View {

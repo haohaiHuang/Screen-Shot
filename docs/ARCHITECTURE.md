@@ -1,6 +1,6 @@
 # Screen-Shot 当前架构
 
-本文描述 `v0.6.1 + M8-T1` 已实现的系统。未来路线与尚未落地的 Ollama 增强见
+本文描述 `v0.6.1 + M8-T1/T2` 已实现的系统。未来路线与尚未落地的 Ollama 增强见
 [`PLAN.md`](PLAN.md)。
 
 ## 组件
@@ -10,6 +10,7 @@
 | 应用入口 | `Sources/ScreenShot/ScreenShotApp.swift` | 创建 SwiftUI 主窗口 |
 | 窗口目录 | `WindowPicker/WindowCatalog.swift` | 枚举可见窗口并生成缩略图 |
 | 窗口选择器 | `WindowPicker/WindowPickerView.swift` | 展示、刷新和选择目标窗口 |
+| 权限状态核心 | `Sources/CapturePermission/CapturePermission.swift` | 屏幕录制权限状态、重检协调与错误分类 |
 | 静态捕获/保存 | `Capture/WindowCapture.swift` | Retina 静态截图、NSSavePanel、PNG 编码 |
 | 剪贴板导出 | `Sources/ImageExport/ImageClipboard.swift` | 将最终 CGImage 写入 macOS 系统剪贴板 |
 | 帧流 | `CaptureEngine/FrameCapture.swift` | 以约 10fps 从 SCStream 产出有序、可抛错的捕获帧 |
@@ -38,6 +39,18 @@ SCShareableContent
 `SCStreamFrameInfo.contentRect` 的实际内容尺寸；会话据此检测捕获期间的窗口缩放，
 而不是误用启动时固定的输出画布尺寸。`StitchSession` 在 MainActor 上串行消费帧并
 更新 UI 状态。
+
+## 屏幕录制权限
+
+窗口目录在调用 ScreenCaptureKit 前先用 `CGPreflightScreenCaptureAccess()` 区分
+未授权与普通枚举错误。系统权限请求只由用户点击触发；应用重新激活时只检查状态，
+不会反复弹出系统请求。权限撤销后会清空窗口目录和过期选择。
+
+macOS 可能在当前进程中保留旧的 CoreGraphics preflight 结果。因此用户点击“重新
+检查状态”时会直接尝试一次真实 ScreenCaptureKit 枚举：成功便恢复窗口列表，失败
+则维持拒绝状态并提示“退出并重新打开”。独立 `.app` 运行时可由应用完成自重启；
+SwiftPM 裸可执行方式则提示手工重启。枚举失败和缩略图失败保留各自的真实错误，
+不会统一伪装成权限问题。
 
 ## 拼接算法
 
@@ -117,6 +130,7 @@ SCShareableContent
 - 固定区超过窗口 1/3 的多栏页面与 macOS 圆角接缝
 - 剪贴板图像写入—读回及像素尺寸保持
 - 捕获生命周期转换、重复操作幂等、完成/失败原因和窗口尺寸锁定
+- 权限授权、拒绝、撤销、重检合并、真实枚举许可和普通错误分类
 - 通过环境变量启用的真实帧离线重放
 
 ## 尚未实现

@@ -3,11 +3,11 @@
 ## Current Objective
 
 - Product: macOS 任意窗口长截屏工具（规划见 `docs/PLAN.md` v0.3）
-- Current status: M1~M4、M6~M7 已完成；M5 Ollama 可选增强延后
-- Latest milestone: v0.6.1 M7 拼接兼容性补丁
-- Recommended next feature: feat-009 M8 打磨
+- Current status: M1~M4、M6~M7、M8-T1~T2 已完成；M5 Ollama 可选增强延后
+- Latest milestone: v0.6.1 + M8-T2 权限预检与恢复
+- Recommended next task: M8-T3 拼接质量与动态内容告警
 
-## M6–M7 Delivered
+## M6–M8 Delivered
 
 - `FrameCapture`：ScreenCaptureKit 单窗口帧流，Retina 全分辨率、串行保序
 - `StitchSession` / `CaptureSessionView`：捕获状态机、实时小图预览、统计、结束与保存 PNG
@@ -32,12 +32,17 @@
 | `ScreenShot-Debug-135316` 125 帧重放 | PASS，1569×1889，与保存图逐像素一致 |
 | ChatGPT／QMReader 半屏／大屏窗口 | 用户真机 PASS |
 | QMReader 111 帧重放 | PASS，1721×2458，重复纹理行 17 → 0 |
+| `CaptureLifecycleTests` | PASS，21 项断言 |
+| `CapturePermissionTests` | PASS，30 项断言 |
+| 权限真机矩阵 | PASS，未授权、授权后手工恢复、自重启兜底 |
 
 ## Decisions
 
 - M5 Ollama 是默认关闭的可选增强，不阻塞核心 MVP；M6 直接依赖 M4。
 - 长图保留完整窗口宽度；顶部浏览器栏和左右固定栏只出现一次，其下延展背景。
 - M7 使用独立 `ImageExport` 模块封装 NSPasteboard，现有 PNG 保存路径保持不变。
+- 权限手工重检使用真实 ScreenCaptureKit 枚举，不依赖同进程内可能滞后的 preflight；
+  自重启仅作为真实枚举失败后的兜底。
 
 ## Known Risks
 
@@ -49,5 +54,5 @@
 
 1. 运行 `./init.sh`。
 2. 读取 `feature_list.json`，选择且只实现 feat-009。
-3. 按 M8 范围完善权限引导、错误处理与状态机。
+3. 只实施 M8-T3：拼接质量与动态内容告警。
 4. 更新进度、CHANGELOG，并保持仓库可由 `./init.sh` 重启。

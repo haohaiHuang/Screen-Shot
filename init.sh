@@ -31,6 +31,7 @@ if [ -f Package.swift ]; then
     swift run StitchingTests
     swift run ExportTests
     swift run CaptureLifecycleTests
+    swift run CapturePermissionTests
   else
     echo "SKIP: Tests/ 不存在"
   fi
