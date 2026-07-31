@@ -1,3 +1,4 @@
+import CaptureLifecycle
 import CoreGraphics
 import Foundation
 import ImageExport
@@ -8,13 +9,7 @@ import UniformTypeIdentifiers
 /// M6：捕获会话状态机 — 帧流 → VisionStitcher → 实时预览与引擎状态
 @MainActor
 final class StitchSession: ObservableObject {
-    enum State: Equatable {
-        case capturing
-        case finished
-        case failed(String)
-    }
-
-    @Published private(set) var state: State = .capturing
+    @Published private(set) var state: CapturePhase = .starting
     /// 小尺寸预览图（捕获中实时刷新，结束后为全分辨率最终图）
     @Published private(set) var preview: CGImage?
     @Published private(set) var appendedCount = 0
@@ -40,38 +35,90 @@ final class StitchSession: ObservableObject {
         return stitcher
     }()
     private let capture = FrameCapture()
+    private var lifecycle = CaptureLifecycle()
+    private var frameSizeValidator = CaptureFrameSizeValidator()
     /// 结束后缓存的全分辨率长图
     private var finalImage: CGImage?
 
     var totalHeight: Int { stitcher.usedHeight }
+    var stateMessage: String? {
+        switch state {
+        case .failed(let failure):
+            failure.message
+        case .finished(.heightLimit):
+            "已达到 40,000px 长图高度上限并自动结束，可导出当前结果。"
+        default:
+            nil
+        }
+    }
 
     init(window: WindowInfo) {
         self.window = window
     }
 
     func start() async {
+        guard state == .starting else { return }
         do {
             let frames = try await capture.start(window: window)
-            for await frame in frames {
-                ingest(frame)
+            guard lifecycle.didStart() else {
+                try? await capture.stop()
+                return
+            }
+            state = lifecycle.phase
+
+            for try await frame in frames {
+                await ingest(frame)
+            }
+            if state == .capturing {
+                await fail(.streamEnded)
             }
         } catch {
-            state = .failed("捕获启动失败：\(error.localizedDescription)。请确认屏幕录制权限仍有效。")
+            guard state == .starting || state == .capturing else { return }
+            let failure: CaptureFailure = state == .starting
+                ? .start(error.localizedDescription)
+                : .stream(error.localizedDescription)
+            await fail(failure)
         }
     }
 
     /// 结束捕获并合成最终长图
-    func finish() async {
-        guard state == .capturing else { return }
-        await capture.stop()
-        finalImage = stitcher.stitchedImage()
-        preview = finalImage ?? preview
-        state = .finished
+    func finish(reason: CaptureCompletionReason = .user) async {
+        guard lifecycle.beginFinishing() else { return }
+        state = lifecycle.phase
+        do {
+            try await capture.stop()
+        } catch {
+            _ = lifecycle.fail(.stopping(error.localizedDescription))
+            state = lifecycle.phase
+            return
+        }
+        guard let image = stitcher.stitchedImage() else {
+            _ = lifecycle.fail(.noFrames)
+            state = lifecycle.phase
+            return
+        }
+        finalImage = image
+        preview = image
+        _ = lifecycle.didFinish(reason: reason)
+        state = lifecycle.phase
+    }
+
+    /// 离开捕获页时只停止并释放帧流，不生成可导出结果。
+    func cancel() async {
+        guard lifecycle.beginFinishing() else { return }
+        state = lifecycle.phase
+        do {
+            try await capture.stop()
+            _ = lifecycle.didFinish(reason: .cancelled)
+        } catch {
+            _ = lifecycle.fail(.stopping(error.localizedDescription))
+        }
+        state = lifecycle.phase
     }
 
     /// 保存最终长图（复用 M3 的 NSSavePanel + PNG 编码）
     func save() async {
-        guard let image = finalImage else { return }
+        guard state.canExport, let image = finalImage else { return }
         do {
             let name = "\(window.appName) \(window.title) 长图".trimmingCharacters(in: .whitespaces)
             if let url = try await WindowCapture.savePNG(image, suggestedName: name) {
@@ -84,7 +131,7 @@ final class StitchSession: ObservableObject {
 
     /// 将最终长图复制到系统剪贴板
     func copyToPasteboard() {
-        guard let image = finalImage else { return }
+        guard state.canExport, let image = finalImage else { return }
         if ImageClipboard.copy(image) {
             exportMessage = "已复制到剪贴板（\(image.width)×\(image.height)px）"
         } else {
@@ -92,11 +139,19 @@ final class StitchSession: ObservableObject {
         }
     }
 
-    private func ingest(_ frame: CGImage) {
+    private func ingest(_ frame: CapturedFrame) async {
         guard state == .capturing else { return }
+        if let failure = frameSizeValidator.validate(
+            width: frame.contentWidth,
+            height: frame.contentHeight
+        ) {
+            await fail(failure)
+            return
+        }
+
         do {
-            let event = try stitcher.appendFrame(frame)
-            debugDump(frame: frame, event: event)
+            let event = try stitcher.appendFrame(frame.image)
+            debugDump(frame: frame.image, event: event)
             switch event {
             case .firstFrame:
                 preview = stitcher.previewImage()
@@ -113,11 +168,17 @@ final class StitchSession: ObservableObject {
             case .verificationFailed:
                 verificationFailedCount += 1
             case .limitReached:
-                Task { await finish() }
+                await finish(reason: .heightLimit)
             }
         } catch {
-            state = .failed("拼接失败：\(error.localizedDescription)")
+            await fail(.stitching(error.localizedDescription))
         }
+    }
+
+    private func fail(_ failure: CaptureFailure) async {
+        guard lifecycle.fail(failure) else { return }
+        state = lifecycle.phase
+        try? await capture.stop()
     }
 
     // MARK: - 调试转储（SCREENSHOT_DEBUG_DUMP=1 时启用）

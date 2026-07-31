@@ -70,13 +70,13 @@
       "description": "屏幕录制权限引导、捕获生命周期、拼接质量告警、导出错误与状态机完善",
       "dependencies": ["feat-008"],
       "status": "in-progress",
-      "evidence": "2026-07-31 用户确认 docs/M8_TASKS.md 的 T1→T5 执行顺序；当前仅 M8-T1 进入实施。",
+      "evidence": "2026-07-31 用户确认 docs/M8_TASKS.md 的 T1→T5 执行顺序。M8-T1 已完成：捕获生命周期细分、流异常传递、帧缓冲限制、安全返回、空捕获保护、高度上限原因和窗口尺寸变化检测均落地；./init.sh 全绿，用户真机验证捕获中返回、关闭目标窗口、改变窗口尺寸三条路径均通过。下一项 M8-T2。",
       "tasks": [
         {
           "id": "M8-T1",
           "name": "捕获生命周期与流异常",
-          "status": "in-progress",
-          "evidence": ""
+          "status": "done",
+          "evidence": "新增 CaptureLifecycle 状态核心与 21 项无框架断言；FrameCapture 使用 AsyncThrowingStream、最新 2 帧缓冲和 SCStreamDelegate，并用每帧 contentRect 检测窗口尺寸变化；异常和返回均停止底层流，无有效帧不可导出，高度上限保留完成原因。2026-07-31 ./init.sh 全绿，用户真机验证返回、关闭目标窗口、改变窗口尺寸均通过。"
         },
         {
           "id": "M8-T2",

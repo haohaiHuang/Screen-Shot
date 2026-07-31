@@ -32,6 +32,10 @@
 - 自动化测试目前只有 `StitchingTests` 与 `ExportTests`，会话状态机没有可注入的
   捕获依赖；测试 M8 状态转换需要先建立最小测试缝，不宜把真实 ScreenCaptureKit
   直接塞进无框架 runner。
+- `SCStreamConfiguration.width/height` 会固定输出像素缓冲区；窗口在捕获期间缩放时，
+  `CGImage.width/height` 不一定变化，不能用于可靠判断窗口几何变化。
+- `SCStreamFrameInfo.contentRect` 是每帧实际内容在捕获表面中的区域，可用于检测捕获
+  期间的窗口尺寸变化；非 `.complete` 帧不应送入拼接器。
 
 ## Technical Decisions
 
@@ -42,12 +46,17 @@
 | 最后一屏安全补回不列入 M8 | 无法从已被覆盖的像素恢复原页面内容，贸然追加会回归固定浮层和圆角 |
 | 动态内容只做检测提示 | 局部遮罩需要新的图像分割机制，超出 M8 打磨范围 |
 | 删除 M8 的“无 Ollama 提示”交付描述 | Ollama 功能尚未实现，给不存在的增强添加缺席提示会制造死 UI |
+| T1 使用独立 `CaptureLifecycle` 纯状态核心 | 当前 CLT 没有 XCTest；独立 target 可由无框架 runner 验证状态转换 |
+| 帧流改为 `AsyncThrowingStream` 且只缓冲最新 2 帧 | 流错误可到达会话，同时避免 Vision 暂时落后时无限积压旧帧 |
+| 捕获期间帧尺寸变化直接失败 | 静默重置会把不同窗口几何拼进同一长图，明确失败更安全 |
+| 用每帧 `contentRect` 而不是输出图尺寸锁定窗口几何 | 输出画布尺寸在启动时固定，会让基于 `CGImage` 的检查假通过 |
 
 ## Issues Encountered
 
 | Issue | Resolution |
 |---|---|
 | 项目根目录已有正式 `progress.md` | 使用 planning-with-files 的隔离计划目录 |
+| Swift 6 将测试 runner 的全局可变状态隔离到 MainActor | 无框架断言辅助函数显式标注 `@MainActor` |
 
 ## Resources
 
@@ -59,6 +68,8 @@
 - `Sources/ScreenShot/CaptureEngine/FrameCapture.swift`
 - `Sources/ScreenShot/CaptureSession/StitchSession.swift`
 - `Sources/ScreenShot/CaptureSession/CaptureSessionView.swift`
+- `Sources/CaptureLifecycle/CaptureLifecycle.swift`
+- `Tests/CaptureLifecycleTests/main.swift`
 
 ## Visual/Browser Findings
 

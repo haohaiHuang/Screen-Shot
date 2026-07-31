@@ -10,12 +10,16 @@ let package = Package(
             path: "Sources/ImageExport"
         ),
         .target(
+            name: "CaptureLifecycle",
+            path: "Sources/CaptureLifecycle"
+        ),
+        .target(
             name: "Stitching",
             path: "Sources/Stitching"
         ),
         .executableTarget(
             name: "ScreenShot",
-            dependencies: ["ImageExport", "Stitching"],
+            dependencies: ["CaptureLifecycle", "ImageExport", "Stitching"],
             path: "Sources/ScreenShot"
         ),
         // 无框架断言 runner：CLT 工具链无 XCTest/Testing 模块，
@@ -29,6 +33,11 @@ let package = Package(
             name: "ExportTests",
             dependencies: ["ImageExport"],
             path: "Tests/ExportTests"
+        ),
+        .executableTarget(
+            name: "CaptureLifecycleTests",
+            dependencies: ["CaptureLifecycle"],
+            path: "Tests/CaptureLifecycleTests"
         )
     ]
 )

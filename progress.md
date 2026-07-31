@@ -105,3 +105,18 @@
 - 验证：`./init.sh` 全绿；ChatGPT 111 帧重放保持 1720px 完整宽度；所有临时
   `[DEBUG-a4f2]` 探针已移除。
 - 下一项仍为 feat-009 M8 打磨；动态视频/动画内容是后续需要明确处理的高风险场景。
+
+## 2026-07-31 — M8-T1 捕获生命周期与流异常完成
+
+- 新增独立 `CaptureLifecycle` 状态核心：区分 starting、capturing、finishing、
+  带原因的 finished 和 typed failed；重复开始、结束及迟到错误不会改写终态。
+- `FrameCapture` 改为 `AsyncThrowingStream`，只缓冲最新 2 帧并通过
+  `SCStreamDelegate` 传递流错误；非完整帧不会进入拼接器。
+- 使用每帧 `SCStreamFrameInfo.contentRect` 锁定实际窗口尺寸，避免启动时固定的
+  输出画布掩盖窗口缩放。
+- 捕获中返回先停止底层流；拼接/流异常同步停流；空捕获不可导出；达到 40,000px
+  上限时显示自动结束原因。
+- 新增 `CaptureLifecycleTests` 的 21 项断言并接入 `./init.sh`；完整构建、拼接、
+  导出和生命周期回归全部通过。
+- 用户真机验收通过：捕获中返回、关闭目标窗口、改变窗口尺寸三条路径均符合预期。
+- M8-T1 已完成，下一项为 M8-T2 屏幕录制权限预检与恢复。

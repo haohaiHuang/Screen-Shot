@@ -1,8 +1,10 @@
+import CaptureLifecycle
 import SwiftUI
 
 /// M6：实时拼接预览 — 显示长图预览、引擎状态与统计，结束按钮产出最终长图
 struct CaptureSessionView: View {
     @StateObject private var session: StitchSession
+    @State private var isLeaving = false
     let onBack: () -> Void
 
     init(window: WindowInfo, onBack: @escaping () -> Void) {
@@ -40,9 +42,14 @@ struct CaptureSessionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             HStack {
-                if case .failed(let message) = session.state {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                if let message = session.stateMessage {
+                    Label(
+                        message,
+                        systemImage: session.state.isFailure
+                            ? "exclamationmark.triangle.fill"
+                            : "info.circle"
+                    )
+                        .foregroundStyle(session.state.isFailure ? .orange : .secondary)
                         .lineLimit(2)
                 }
                 if let exportMessage = session.exportMessage {
@@ -52,13 +59,20 @@ struct CaptureSessionView: View {
                         .truncationMode(.middle)
                 }
                 Spacer()
-                Button("返回", action: onBack)
+                Button("返回") {
+                    isLeaving = true
+                    Task {
+                        await session.cancel()
+                        onBack()
+                    }
+                }
                     .buttonStyle(.glass)
-                if session.state == .capturing {
+                    .disabled(isLeaving || session.state == .finishing)
+                if session.state.canFinish {
                     Button("结束截屏") { Task { await session.finish() } }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
-                } else if session.state == .finished {
+                } else if session.state.canExport {
                     Button("复制到剪贴板") { session.copyToPasteboard() }
                         .buttonStyle(.glass)
                         .controlSize(.large)
@@ -72,6 +86,9 @@ struct CaptureSessionView: View {
         }
         .padding(20)
         .task { await session.start() }
+        .onDisappear {
+            Task { await session.cancel() }
+        }
     }
 
     private var statusBar: some View {
@@ -97,10 +114,20 @@ struct CaptureSessionView: View {
                 Text(String(format: "置信度 %.2f", confidence))
                     .foregroundStyle(.secondary)
             }
-            Text(session.state == .capturing ? "捕获中" : "已结束")
+            Text(session.state.statusText)
                 .foregroundStyle(session.state == .capturing ? .green : .secondary)
         }
         .font(.caption)
         .monospacedDigit()
+    }
+}
+
+private extension CapturePhase {
+    var isFailure: Bool {
+        if case .failed = self {
+            true
+        } else {
+            false
+        }
     }
 }

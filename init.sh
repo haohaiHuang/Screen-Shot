@@ -30,6 +30,7 @@ if [ -f Package.swift ]; then
     # 用普通 executable + 退出码代替 swift test
     swift run StitchingTests
     swift run ExportTests
+    swift run CaptureLifecycleTests
   else
     echo "SKIP: Tests/ 不存在"
   fi
