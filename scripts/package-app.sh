@@ -14,6 +14,12 @@ if [[ ! -f "$info_plist" ]]; then
   exit 1
 fi
 
+if [[ ! -f "$icon_file" ]]; then
+  echo "ERROR: 缺少正式应用图标：$icon_file" >&2
+  echo "请先运行 ./scripts/generate-app-icon.sh" >&2
+  exit 1
+fi
+
 plist_bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$info_plist")"
 if [[ "$plist_bundle_id" != "$bundle_id" ]]; then
   echo "ERROR: Info.plist Bundle ID 为 $plist_bundle_id，预期为 $bundle_id" >&2
@@ -43,9 +49,7 @@ ditto "$info_plist" "$staging_app/Contents/Info.plist"
 ditto "$release_executable" "$staging_app/Contents/MacOS/ScreenShot"
 chmod 755 "$staging_app/Contents/MacOS/ScreenShot"
 
-if [[ -f "$icon_file" ]]; then
-  ditto "$icon_file" "$staging_app/Contents/Resources/AppIcon.icns"
-fi
+ditto "$icon_file" "$staging_app/Contents/Resources/AppIcon.icns"
 
 codesign \
   --force \

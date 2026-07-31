@@ -110,7 +110,7 @@
       "description": "完成正式应用图标、稳定应用名称与 Bundle ID、Info.plist 和版本元数据、可重复的标准 .app 打包、本地 ad-hoc 签名、Finder 启动及权限/截图/导出回归；形成 v1.0 干净分支的冻结基线",
       "dependencies": ["feat-009"],
       "status": "in-progress",
-      "evidence": "2026-07-31 用户确认 M 系列只对应 v0.x 开发序列，M9 用于 v0.8.0 产品化收尾；完成后从最终 v0.x 标签创建干净的 v1.0 分支，并从 V1-T01 重新编号。正式 Developer ID 签名和公证不属于本地 v0.8.0 收尾。M9 已按 docs/M9_TASKS.md 拆分为 T1～T4，M9-T1 已完成，当前执行 M9-T2。",
+      "evidence": "2026-07-31 用户确认 M 系列只对应 v0.x 开发序列，M9 用于 v0.8.0 产品化收尾；完成后从最终 v0.x 标签创建干净的 v1.0 分支，并从 V1-T01 重新编号。正式 Developer ID 签名和公证不属于本地 v0.8.0 收尾。M9 已按 docs/M9_TASKS.md 拆分为 T1～T4，M9-T1～T2 已完成，当前执行 M9-T3。",
       "tasks": [
         {
           "id": "M9-T1",
@@ -121,14 +121,14 @@
         {
           "id": "M9-T2",
           "name": "正式应用图标与展示元数据",
-          "status": "in-progress",
-          "evidence": "M9-T1 完成后进入图标设计与 .icns 接入。"
+          "status": "done",
+          "evidence": "用户确认采用开放交叠线性方案：暖灰低对比背景、灰绿玻璃线框与层间接缝抽象表达多帧拼接。新增 Resources/AppIcon.svg，脚本可重复生成 1024px PNG 和 16～1024px .icns；代表性对比度 4.22:1，16/32px 可辨。正式 .app 签名通过，NSWorkspace 实际解析图标正确，Finder 定位和启动成功。"
         },
         {
           "id": "M9-T3",
           "name": "稳定权限身份与真机回归",
-          "status": "not-started",
-          "evidence": ""
+          "status": "in-progress",
+          "evidence": "正式 Bundle ID 应用已启动，待执行权限、截图、保存和复制真机矩阵。"
         },
         {
           "id": "M9-T4",

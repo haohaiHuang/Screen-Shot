@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#EEEAE3"/>
+      <stop offset="1" stop-color="#D5D1C9"/>
+    </linearGradient>
+    <linearGradient id="backGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#AAB0AA" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#616963" stop-opacity="0.84"/>
+    </linearGradient>
+    <linearGradient id="frontGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#7F8882" stop-opacity="0.82"/>
+      <stop offset="1" stop-color="#343B37" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Static macOS app-icon canvas. Keep the foreground paths separable for a future Icon Composer source. -->
+  <rect x="76" y="84" width="872" height="872" rx="204" fill="#2F312F" fill-opacity="0.16"/>
+  <rect x="72" y="72" width="880" height="880" rx="208" fill="url(#background)"/>
+  <rect x="82" y="82" width="860" height="860" rx="198"
+        fill="none" stroke="#FAF8F2" stroke-opacity="0.48" stroke-width="4"/>
+
+  <!-- Rear capture contour. -->
+  <path d="M332 536 H300 C266 536 242 512 242 478 V344 C242 302 270 274 312 274 H664 C706 274 734 302 734 344 V470"
+        fill="none" stroke="#2D312E" stroke-opacity="0.16" stroke-width="84"
+        stroke-linecap="round" stroke-linejoin="round" transform="translate(0 12)"/>
+  <path d="M332 536 H300 C266 536 242 512 242 478 V344 C242 302 270 274 312 274 H664 C706 274 734 302 734 344 V470"
+        fill="none" stroke="url(#backGlass)" stroke-width="74"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M332 536 H300 C266 536 242 512 242 478 V344 C242 302 270 274 312 274 H664 C706 274 734 302 734 344 V470"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="8"
+        stroke-linecap="round" stroke-linejoin="round" transform="translate(-2 -3)"/>
+
+  <!-- Front capture contour: the offset seam is the stitching metaphor. -->
+  <path d="M690 488 H724 C758 488 782 512 782 546 V680 C782 722 754 750 712 750 H360 C318 750 290 722 290 680 V554"
+        fill="none" stroke="#2D312E" stroke-opacity="0.20" stroke-width="84"
+        stroke-linecap="round" stroke-linejoin="round" transform="translate(0 12)"/>
+  <path d="M690 488 H724 C758 488 782 512 782 546 V680 C782 722 754 750 712 750 H360 C318 750 290 722 290 680 V554"
+        fill="none" stroke="url(#frontGlass)" stroke-width="74"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M690 488 H724 C758 488 782 512 782 546 V680 C782 722 754 750 712 750 H360 C318 750 290 722 290 680 V554"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.26" stroke-width="8"
+        stroke-linecap="round" stroke-linejoin="round" transform="translate(-2 -3)"/>
+</svg>
