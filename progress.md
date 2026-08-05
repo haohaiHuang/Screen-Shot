@@ -248,3 +248,13 @@
 - README、架构、路线、CHANGELOG、状态表、AGENTS、规划记录和交接文档统一冻结。
 - `feat-010` 与 M9-T1～T4 全部完成；创建 `v0.8.0` 标签，作为 v1.0 干净分支和
   `V1-T01` 编号的唯一基线。
+
+## 2026-08-05 — v1.0 分支启动
+
+- 用户确认启动 v1.0；启动前已按 Harness 理念完成 Task 规划、分支管理、Git 管理和 TDD 规划并经用户批准。
+- 从 `v0.8.0` 标签创建长期开发分支 `v1.0`；main 与既有标签保持冻结，总验收前不合回、不打 v1.0.0 标签。
+- 新增核心 Task `V1-T05`（iPhone 镜像窗口兼容）：真机现象为窗口可枚举、画面可捕获但拼接错乱；先抓 debug dump 定性根因，依赖 V1-T01。
+- `feature_list.json` 重建为 v1.0 独立状态表：V1-T01 → V1-T05 → V1-T02 → V1-T03 → V1-T04，全部 not-started，含依赖与验收标准；v0.x feat-* 状态由 v0.8.0 标签保留。
+- TDD 规划定案：沿用无框架断言 runner，每个 Task 先 RED（记录证据）后 GREEN；`./init.sh` 随 Task 逐个追加 runner。
+- `session-handoff.md`、`docs/V1_PLAN.md`、`AGENTS.md` 同步为 v1.0 开发状态。
+- 下一项：V1-T01 动态内容稳定截取（等待用户指示后开始实施）。

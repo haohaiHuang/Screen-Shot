@@ -2,11 +2,11 @@
 
 ## Current Objective
 
-- Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`）
-- Current status: M1~M4、M6~M9 已完成；M5 Ollama 已移出 v0.x
-- Latest milestone: M9 / v0.8.0 产品化收尾完成并冻结
-- Recommended next task: 当前无 v0.x 待办；用户明确启动 v1.0 后，从 `v0.8.0`
-  标签创建干净分支并从 `V1-T01` 重新编号
+- Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`，v1.0 规划见 `docs/V1_PLAN.md`）
+- Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 开发分支 `v1.0` 已启动
+- Branch: `v1.0`（从 `v0.8.0` 创建；总验收前不合回 main、不打 v1.0.0 标签）
+- State: `feature_list.json` 已重建为 v1.0 独立状态表（V1-T01~T05，全部 not-started）
+- Recommended next task: V1-T01 动态内容稳定截取（TDD：先写动态区域合成序列 RED 断言）
 
 ## M6–M9 Delivered
 
@@ -84,8 +84,8 @@
 
 ## Next Session Startup
 
-1. 运行 `./init.sh`。
-2. 读取 `feature_list.json`，确认 v0.x Feature 已冻结且没有活动项。
-3. 确认当前起点为 `v0.8.0` 标签，不在 v0.x 上继续添加新功能。
-4. 仅在用户明确启动 v1.0 后，从 `v0.8.0` 创建干净分支。
-5. 在新分支建立独立状态表，并从 `V1-T01` 开始执行。
+1. 确认当前分支为 `v1.0`（`git branch --show-current`），运行 `./init.sh` 确认基线全绿。
+2. 读取 `feature_list.json`，按依赖顺序选取下一个 `not-started` Task（当前为 V1-T01）。
+3. 遵守 TDD 纪律：先写失败断言并在 `progress.md` 记录 RED 证据，再实现到全绿。
+4. 每个 Task 完成 = `./init.sh` 全绿 + 证据写入状态表和 `progress.md` + 独立中文 conventional commit。
+5. v0.x 已冻结于 `v0.8.0` 标签；不在 v1.0 分支上夹带 v0.x 功能变更，不改动任何已有标签。

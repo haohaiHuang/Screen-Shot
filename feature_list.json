@@ -1,142 +1,53 @@
 {
+  "version": "v1.0",
+  "baseline": "v0.8.0",
+  "branch": "v1.0",
+  "note": "v1.0 独立状态表，Task 从 V1-T01 重新编号；v0.x 的 feat-* 状态由 v0.8.0 标签永久保留，不继承到本表。",
   "features": [
     {
-      "id": "feat-001",
-      "name": "项目规划文档",
-      "description": "产出 docs/PLAN.md：产品范围、技术选型（Swift 原生 / ScreenCaptureKit / Vision 主引擎 / Liquid Glass UI）、架构、里程碑",
+      "id": "V1-T01",
+      "name": "动态内容稳定截取",
+      "description": "滚动停止后选择稳定帧，检测视频/GIF/窗口动画区域，并将持续动态区域冻结为单帧，避免其参与几何配准或在接缝重复",
       "dependencies": [],
-      "status": "done",
-      "evidence": "docs/PLAN.md v0.3 已产出；关键决策经用户确认：任意窗口滚动截屏、Swift 原生普通窗口、Vision 主引擎、Liquid Glass UI。Ollama 曾作为可选增强提案，后续已移出 v0.x。"
+      "status": "not-started",
+      "acceptance": "合成『滚动 + 局部动态区域』序列断言全绿（动态区冻结为单帧、接缝无重复、dy 测量不被动态区污染）；真机动态页面帧重放无叠影；./init.sh 全绿",
+      "evidence": ""
     },
     {
-      "id": "feat-002",
-      "name": "M1 SwiftPM 工程骨架",
-      "description": "SwiftPM executable + SwiftUI 空白窗口（Liquid Glass 风格），swift build 通过、swift run 可起窗口",
-      "dependencies": ["feat-001"],
-      "status": "done",
-      "evidence": "swift build 通过（Build complete!）；swift run 实测进程存活（pid 29849，.build/debug/ScreenShot 运行后主动 kill）；窗口含 glassEffect 材质与 .glass 按钮。注意：CLT 无 XCTest/Testing 模块，#Preview 宏亦不可用，测试目标推迟至 M4（见 Package.swift 注释）"
+      "id": "V1-T05",
+      "name": "iPhone 镜像窗口兼容",
+      "description": "修复 macOS iPhone 镜像（iPhone Mirroring）投屏窗口的拼接错乱。真机现象：窗口可枚举、画面可捕获，但拼接错乱。先用 SCREENSHOT_DEBUG_DUMP=1 抓镜像窗口帧转储定性根因，再适配；确认为系统层不可配准内容则检测后给出明确用户提示",
+      "dependencies": ["V1-T01"],
+      "status": "not-started",
+      "acceptance": "真机 iPhone 镜像 debug dump 离线重放（STITCH_REPLAY_DIR）拼接正确，或检测后给出不可截取提示；修复前后重放输出对比记录为证据；./init.sh 全绿",
+      "evidence": ""
     },
     {
-      "id": "feat-003",
-      "name": "M2 窗口枚举与选择",
-      "description": "SCShareableContent 枚举可见窗口，缩略图选择器 UI，可选中目标窗口",
-      "dependencies": ["feat-002"],
-      "status": "done",
-      "evidence": "swift build 通过；用户真机确认窗口枚举正常、可选中（屏幕录制权限已授权）；选中态按用户反馈修正为系统强调色（.tint / accentColor 低透明玻璃着色），符合 Liquid Glass 规范"
+      "id": "V1-T02",
+      "name": "底部内容安全补回",
+      "description": "在不重引入固定浮层、悬浮按钮、渐变和窗口圆角的前提下，恢复当前 72px 安全区可能牺牲的页面尾部",
+      "dependencies": [],
+      "status": "not-started",
+      "acceptance": "合成『底部固定栏 + 滚动到底』序列断言尾部内容恢复且无浮层/圆角重复；真机帧重放验证；./init.sh 全绿",
+      "evidence": ""
     },
     {
-      "id": "feat-004",
-      "name": "M3 单窗口静态截图",
-      "description": "对选中窗口静态捕获并保存 PNG，内容一致且 Retina 正确",
-      "dependencies": ["feat-003"],
-      "status": "done",
-      "evidence": "swift build 通过；用户真机验收确认：PNG 内容与窗口画面一致、像素尺寸为窗口点尺寸×缩放因子（Retina 正确）。编译期修正：SCContentFilter 缩放属性实为 pointPixelScale（Float，需转 CGFloat）；capture 方法加 @MainActor 满足 Swift 6 并发检查"
+      "id": "V1-T03",
+      "name": "极端低纹理场景增强",
+      "description": "提升固定栏和滚动内容边界在低纹理窗口中的识别稳定性，并补充真机样本",
+      "dependencies": [],
+      "status": "not-started",
+      "acceptance": "低纹理合成滚动序列断言全绿；收集的真机低纹理 dump 重放通过；./init.sh 全绿",
+      "evidence": ""
     },
     {
-      "id": "feat-005",
-      "name": "M4 VisionStitcher 主引擎",
-      "description": "SCStream 帧流 + Vision 平移配准拼接（主引擎，始终可用）；合成滚动序列单测位移误差 < 2px",
-      "dependencies": ["feat-004"],
-      "status": "done",
-      "evidence": "swift run StitchingTests 全 PASS：11 组滚动步长（37~400px）位移误差均 0.00px（验收 < 2px），端到端长图高度精确、内容逐像素一致、静止帧正确丢弃。测试基架按定案实施为无框架断言 runner（executable + 退出码），init.sh 已接入。引擎修复：dy 符号取反、strip 顶部起堆。实测特性：水平等距周期结构致 dx 周期锁定，dy 免疫。SCStream 实时帧流接入随 M6 落地"
-    },
-    {
-      "id": "feat-006",
-      "name": "M5 OllamaClient + OllamaAssistant 可选增强（移出 v0.x）",
-      "description": "原 v0.x 可选增强提案：localhost:11434 探测、低置信度/到底语义校验、设置开关及缺席静默降级；不再属于当前 v0.x 交付范围",
-      "dependencies": ["feat-005"],
-      "status": "deferred",
-      "evidence": "M5 未实施且不阻塞 M6~M9。2026-07-31 用户确认 M 系列仅对应 v0.x 开发序列；Ollama 作为未来可选能力移入 docs/V1_PLAN.md 候选清单，不作为 v0.8.0 或 v1.0 核心交付阻塞项。"
-    },
-    {
-      "id": "feat-007",
-      "name": "M6 实时拼接预览",
-      "description": "手动滚动实时拼接预览，Vision 引擎状态与异常计数在 UI 可见",
-      "dependencies": ["feat-005"],
-      "status": "done",
-      "evidence": "SCStream 帧流、StitchSession、实时预览与 PNG 保存已落地。增量画布、首接缝、底部静态边距及高估、局部固定浮层均有回归。v0.6.1 将实测底栏与 72px 安全区叠加，分离中间滚动区与固定侧栏后恢复原窗口宽度，固定栏只在顶部保留一次并按首屏有效高度排除 macOS 底部圆角；单侧固定区检测范围由 1/3 放宽至 1/2，覆盖多栏阅读器。./init.sh 全绿。用户 2026-07-30 真机验收 ChatGPT、Tabbit QMReader 半屏多栏和大屏幕窗口均通过；QMReader 111 帧重放为 1721×2458，问题栏重复纹理行由 17 组降为 0。M5 未实施且不作为 M6 阻塞依赖，现已移出 v0.x。"
-    },
-    {
-      "id": "feat-008",
-      "name": "M7 导出",
-      "description": "长图保存 PNG、复制到剪贴板",
-      "dependencies": ["feat-007"],
-      "status": "done",
-      "evidence": "保留 M6 已有 NSSavePanel + PNG 保存，新增 ImageExport 模块通过 NSPasteboard 写入最终长图，捕获结束页提供“复制到剪贴板”按钮与成功/失败状态。新增 ExportTests 使用独立命名 pasteboard 执行图像写入—读回，确认 37×61px 像素尺寸保持不变；./init.sh 已同时运行 StitchingTests 与 ExportTests，全部通过。"
-    },
-    {
-      "id": "feat-009",
-      "name": "M8 打磨",
-      "description": "屏幕录制权限引导、捕获生命周期、拼接质量告警、导出错误与状态机完善",
-      "dependencies": ["feat-008"],
-      "status": "done",
-      "evidence": "M8-T1~T5 已全部完成：捕获生命周期与尺寸变化恢复、屏幕录制权限预检/热恢复、连续拼接质量告警、导出操作状态，以及 v0.7.0 总验收。2026-07-31 ./init.sh 全绿；3,528 帧 Tabbit 真机回放从 1409×611 首屏恢复为 1409×774 长图；用户确认窗口缩放失败后返回、重新开始可正常截屏。视频/GIF/动画的稳定帧采样与动态区域冻结移入 v1.0 能力规划。",
-      "tasks": [
-        {
-          "id": "M8-T1",
-          "name": "捕获生命周期与流异常",
-          "status": "done",
-          "evidence": "新增 CaptureLifecycle 状态核心与 21 项无框架断言；FrameCapture 使用 AsyncThrowingStream、最新 2 帧缓冲和 SCStreamDelegate，并用每帧 contentRect 检测窗口尺寸变化；异常和返回均停止底层流，无有效帧不可导出，高度上限保留完成原因。2026-07-31 ./init.sh 全绿，用户真机验证返回、关闭目标窗口、改变窗口尺寸均通过。"
-        },
-        {
-          "id": "M8-T2",
-          "name": "屏幕录制权限预检与恢复",
-          "status": "done",
-          "evidence": "新增 CapturePermission 状态核心和 30 项断言；窗口枚举前 preflight，权限请求仅由用户触发，前台激活自动重检，权限撤销清除窗口和过期选择。真机发现 CoreGraphics preflight 在同进程内可能滞后，手工检查改为真实 ScreenCaptureKit 枚举，成功后无需重启即可恢复，失败时保留自重启兜底。2026-07-31 ./init.sh 全绿，用户真机确认通过；旧测试授权已清理，仅保留通过验收的 v3 测试身份。"
-        },
-        {
-          "id": "M8-T3",
-          "name": "拼接质量与动态内容告警",
-          "status": "done",
-          "evidence": "新增 StitchQualityTracker，以 3 次连续明确质量失败触发告警；成功追加解除，静止帧不误报。拆分 insufficientOverlap 和 unexpectedMotion，UI 提示放慢滚动及暂停视频/GIF/动画，未恢复告警在结束页持续显示并标记结果可能不完整。自动化覆盖状态、95% 重叠边界和静止场景；真机动态测试最大连续失败 79 帧，Accessibility 确认结束页告警可见。"
-        },
-        {
-          "id": "M8-T4",
-          "name": "导出操作状态与错误反馈",
-          "status": "done",
-          "evidence": "新增 ExportOperationState 与 17 项状态断言，覆盖保存中锁定、成功、取消保留旧结果、失败重试和复制失败重试；仅在最终图存在时显示导出操作，保存中禁用重复保存及复制并显示进度，成功反馈包含文件名和像素尺寸。./init.sh 全绿；用户真机确认连续点击只出现一个保存面板、取消不误报、再次保存正常、剪贴板可真实粘贴且尺寸不变。"
-        },
-        {
-          "id": "M8-T5",
-          "name": "M8 总验收与 v0.7.0 收尾",
-          "status": "done",
-          "evidence": "完整 ./init.sh、git diff --check 和真机矩阵通过。修复尺寸变化返回后复用旧 WindowInfo 的竞态，并为固定顶部/侧栏/页面背景增加两级运动像素配准兜底；3,528 帧重放输出 1409×774，高于 611px 首屏。用户最终确认窗口缩放恢复路径通过；文档、CHANGELOG、交接与 v0.7.0 标签完成。"
-        }
-      ]
-    },
-    {
-      "id": "feat-010",
-      "name": "M9 v0.8.0 产品化收尾",
-      "description": "完成正式应用图标、稳定应用名称与 Bundle ID、Info.plist 和版本元数据、可重复的标准 .app 打包、本地 ad-hoc 签名、Finder 启动及权限/截图/导出回归；形成 v1.0 干净分支的冻结基线",
-      "dependencies": ["feat-009"],
-      "status": "done",
-      "evidence": "M9-T1～T4 全部完成。冻结正式名称 Screen-Shot、Bundle ID com.huanghaohai.screenshot 和版本 0.8.0；标准 Release .app、正式图标、ad-hoc 签名、Finder 启动及正式身份权限/截图/导出真机矩阵通过。2026-07-31 最终 ./init.sh、打包、plist、codesign、designated requirement、唯一 App 和 git diff 检查全绿；v0.8.0 标签作为 v1.0 干净分支起点。",
-      "tasks": [
-        {
-          "id": "M9-T1",
-          "name": "稳定应用身份与标准 .app 打包",
-          "status": "done",
-          "evidence": "冻结显示名称 Screen-Shot、Bundle ID com.huanghaohai.screenshot 和版本 0.8.0；新增 Packaging/Info.plist 与 scripts/package-app.sh。连续两次打包成功，产物 .build/app/Screen-Shot.app 通过 plutil、codesign --verify --deep --strict 和 designated requirement 校验；open -n 启动后正式包内进程 PID 28039 存活。"
-        },
-        {
-          "id": "M9-T2",
-          "name": "正式应用图标与展示元数据",
-          "status": "done",
-          "evidence": "用户确认采用开放交叠线性方案：暖灰低对比背景、灰绿玻璃线框与层间接缝抽象表达多帧拼接。新增 Resources/AppIcon.svg，脚本可重复生成 1024px PNG 和 16～1024px .icns；代表性对比度 4.22:1，16/32px 可辨。正式 .app 签名通过，NSWorkspace 实际解析图标正确，Finder 定位和启动成功。"
-        },
-        {
-          "id": "M9-T3",
-          "name": "稳定权限身份与真机回归",
-          "status": "done",
-          "evidence": "精确重置正式 Bundle ID com.huanghaohai.screenshot 的屏幕录制授权并从最终 .app 重新启动；用户真机确认权限申请、手工检查、重新打开、窗口选择、长截图、PNG 保存和剪贴板复制全部通过。旧 v3 测试身份 com.huanghaohai.screenshot.manualrefreshtest.20260731v3 的 ScreenCapture 授权已撤销，测试 App 移入废纸篓；.build 仅保留正式应用。"
-        },
-        {
-          "id": "M9-T4",
-          "name": "v0.8.0 总验收与冻结",
-          "status": "done",
-          "evidence": "完整 ./init.sh 四组 runner 全部通过；scripts/package-app.sh 重建 Release 应用成功，Info.plist 为 0.8.0 (8)，Bundle ID 为 com.huanghaohai.screenshot；plutil、codesign --verify --deep --strict、designated requirement、Finder 等价启动和 .build 唯一正式 App 检查通过。README、架构、路线、CHANGELOG、进度、状态表、AGENTS 与交接文档已统一冻结，并创建 v0.8.0 标签。"
-        }
-      ]
+      "id": "V1-T04",
+      "name": "正式发布链路",
+      "description": "Developer ID 签名、公证、分发包及干净机器安装与权限验证",
+      "dependencies": ["V1-T01", "V1-T02", "V1-T03", "V1-T05"],
+      "status": "not-started",
+      "acceptance": "分发包通过 codesign/notarytool 验证；干净机器安装启动、屏幕录制权限与截图/导出回归通过；总验收后打 v1.0.0 标签",
+      "evidence": ""
     }
   ]
 }
