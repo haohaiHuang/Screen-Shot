@@ -722,6 +722,68 @@ do {
     } else {
         check(false, "局部固定浮层场景未产出图像")
     }
+
+    // 11) 动态内容区域（视频/GIF）：滚动页面中嵌入一块每帧完全重新随机化的区域。
+    // 它随页面一起滚动（页面坐标固定），但内容每帧变化——对齐后的重叠区里它必然
+    // 逐像素不一致。引擎应识别该持续动态区域并把它排除在配准与重叠校验之外，
+    // 而不是反复丢弃帧；冷启动允许至多一次校验失败（检测器需要首批观测）。
+    print("--- 动态内容区域 ---")
+    let videoTop = 150, videoHeight = 300
+    let videoBottom = videoTop + videoHeight
+    let dynOffsets = [0, 150, 300, 450, 600]
+    func dynamicFrame(_ offset: Int, seed: Int) -> CGImage {
+        var bytes = topDownRows(cropFrame(tall, offsetY: offset, height: frameHeight))
+        var rng = LCG(state: UInt64(seed &* 7919 &+ 17))
+        let y0 = max(0, videoTop - offset)
+        let y1 = min(frameHeight, videoBottom - offset)
+        guard y0 < y1 else { return imageFromBytes(bytes, width: width, height: frameHeight) }
+        for y in y0..<y1 {
+            for x in 0..<width {
+                let i = y * bpr + x * 4
+                bytes[i] = UInt8(rng.next() % 256)
+                bytes[i + 1] = UInt8(rng.next() % 256)
+                bytes[i + 2] = UInt8(rng.next() % 256)
+            }
+        }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+    let dynStitcher = VisionStitcher()
+    var dynEvents = [StitchEvent]()
+    for (index, offset) in dynOffsets.enumerated() {
+        dynEvents.append(try dynStitcher.appendFrame(dynamicFrame(offset, seed: index + 1)))
+    }
+    let dynAppended = dynEvents.filter { if case .appended = $0 { return true }; return false }.count
+    let dynVerifyFailed = dynEvents.filter { if case .verificationFailed = $0 { return true }; return false }.count
+    check(dynAppended == dynOffsets.count - 1,
+          "动态区域不阻断逐帧追加",
+          "appended \(dynAppended)/\(dynOffsets.count - 1)，事件 \(dynEvents)")
+    check(dynVerifyFailed <= 1,
+          "动态区域至多触发一次冷启动校验失败",
+          "实际 \(dynVerifyFailed) 次")
+    if let dynImage = dynStitcher.stitchedImage() {
+        let expectedDynHeight = frameHeight + dynOffsets.last!
+        check(dynImage.height == expectedDynHeight,
+              "动态区域场景长图高度 \(dynImage.height) = \(expectedDynHeight)")
+        let dynRows = topDownRows(dynImage)
+        func dynRow(_ data: [UInt8], _ y: Int) -> [UInt8] { Array(data[(y * bpr)..<((y + 1) * bpr)]) }
+        var dynMismatched = 0, dynSampled = 0
+        var y = 11
+        while y < expectedDynHeight - 11 {
+            let inVideo = y >= videoTop && y < videoBottom
+            let nearSeam = dynOffsets.dropFirst().contains { abs(y - (frameHeight + $0)) <= 3 }
+            if !inVideo && !nearSeam {
+                dynSampled += 1
+                let sRow = dynRow(dynRows, y)
+                let matched = (-1...1).contains { dynRow(tallRows, y + $0) == sRow }
+                if !matched { dynMismatched += 1 }
+            }
+            y += 89
+        }
+        check(dynSampled > 0 && dynMismatched == 0,
+              "动态区域外静态内容采样 \(dynSampled) 行，不一致 \(dynMismatched) 行")
+    } else {
+        check(false, "动态区域场景未产出图像")
+    }
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")

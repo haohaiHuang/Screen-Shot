@@ -258,3 +258,17 @@
 - TDD 规划定案：沿用无框架断言 runner，每个 Task 先 RED（记录证据）后 GREEN；`./init.sh` 随 Task 逐个追加 runner。
 - `session-handoff.md`、`docs/V1_PLAN.md`、`AGENTS.md` 同步为 v1.0 开发状态。
 - 下一项：V1-T01 动态内容稳定截取（等待用户指示后开始实施）。
+
+## 2026-08-05 — V1-T01 动态内容稳定截取（RED）
+
+- 合成场景：400×600 帧，页面坐标 y150..450 嵌入全宽 300px「视频带」，随页面滚动但
+  每帧完全重新随机化；滚动序列 [0, 150, 300, 450, 600]。
+- RED 证据（`swift run StitchingTests` exit 1）：
+  - `动态区域不阻断逐帧追加` FAIL：appended 2/4；事件流为 firstFrame →
+    verificationFailed(150) → verificationFailed(300) → appended(450) → appended(150)。
+    前两对因视频带落入重叠校验采样区被逐帧丢弃，靠第三对一次性追 450px 才恢复。
+  - `动态区域至多触发一次冷启动校验失败` FAIL：实际 2 次。
+  - 高度与静态内容一致性在当前场景下恰好通过（恢复靠大步长追帧），保留为回归基线。
+- 修复方向：DynamicRegionTracker 按帧图块记录对齐后重叠区的持续动态区域；
+  配准与重叠校验遮蔽冻结图块；检测器从带置信度的测量对（含校验失败对）学习，
+  冷启动允许至多一次校验失败。
