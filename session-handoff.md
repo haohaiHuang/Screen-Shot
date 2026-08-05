@@ -6,7 +6,7 @@
 - Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 开发分支 `v1.0` 已启动
 - Branch: `v1.0`（从 `v0.8.0` 创建；总验收前不合回 main、不打 v1.0.0 标签）
 - State: `feature_list.json` 已重建为 v1.0 独立状态表（V1-T01~T05，全部 not-started）
-- Recommended next task: V1-T05 iPhone 镜像窗口兼容（先抓镜像窗口 debug dump 定性根因，依赖 V1-T01 已完成）
+- Recommended next task: V1-T05 收尾——用户真机复验镜像窗口截屏（T05-6），通过后标记 done 进入 V1-T02
 
 ## M6–M9 Delivered
 

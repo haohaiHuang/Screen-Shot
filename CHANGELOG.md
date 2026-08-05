@@ -157,3 +157,8 @@
 ### 环境限制记录
 
 - 本机仅 Command Line Tools（无完整 Xcode）：`#Preview` 宏、XCTest、swift-testing 均不可用；测试目标推迟至 M4，`init.sh` 检测到 Xcode 才执行 `swift test`
+
+### 修复（V1-T05）
+
+- iPhone 镜像窗口拼接错乱：新增重采样流验收通道，像素校验对插值+压缩内容失效时
+  信任高置信度 Vision 位移；真动画与周期误匹配仍被拒绝

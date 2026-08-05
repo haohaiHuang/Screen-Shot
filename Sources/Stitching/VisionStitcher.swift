@@ -187,6 +187,64 @@ public enum TranslationMeasurer {
         return total / Double(count) <= tolerance
     }
 
+    /// 对齐误差统计：整体平均误差与横向分段最大平均误差。
+    /// 重采样流（iPhone 镜像等插值+压缩内容）的对齐误差均匀分布（regionMax/mean ≈ 1）；
+    /// 周期内容误匹配的误差集中在纹理带（regionMax 显著大于 mean），借此区分。
+    public struct AlignedErrorStats: Sendable {
+        public let mean: Double
+        public let regionMax: Double
+    }
+
+    /// 与 verifyOverlap 相同的抽样口径（中间 80% 列、隔行隔列），但覆盖整个重叠区
+    /// （previous[dy..<H] vs current[0..<H-dy]）而非仅 dy 行——小 dy 时 dy 行样本
+    /// 只落在帧顶局部内容（如状态栏），无法代表整帧的误差分布；只统计不判决。
+    public static func alignedErrorStats(
+        previous: CGImage,
+        current: CGImage,
+        dy: Int,
+        regions: Int = 3
+    ) -> AlignedErrorStats? {
+        guard dy > 0, dy < previous.height, dy < current.height,
+              previous.width == current.width, regions > 0 else { return nil }
+        let width = previous.width
+        let sampleHeight = previous.height - dy
+        guard sampleHeight > 0,
+              let prevStrip = previous.cropping(to: CGRect(x: 0, y: dy, width: width, height: sampleHeight)),
+              let currStrip = current.cropping(to: CGRect(x: 0, y: 0, width: width, height: sampleHeight)),
+              let prevData = tightPixels(prevStrip),
+              let currData = tightPixels(currStrip) else { return nil }
+
+        let bpr = width * 4
+        let xStart = width / 10, xEnd = width * 9 / 10
+        guard xEnd > xStart else { return nil }
+
+        let regionHeight = max(1, sampleHeight / regions)
+        var totals = [Double](repeating: 0, count: regions)
+        var counts = [Int](repeating: 0, count: regions)
+        for row in stride(from: 0, to: sampleHeight, by: 3) {
+            let region = min(row / regionHeight, regions - 1)
+            let rowOffset = row * bpr
+            for x in stride(from: xStart, to: xEnd, by: 3) {
+                let i = rowOffset + x * 4
+                for ch in 0..<3 {
+                    totals[region] += abs(Double(prevData[i + ch]) - Double(currData[i + ch]))
+                    counts[region] += 1
+                }
+            }
+        }
+        var total = 0.0
+        var count = 0
+        var regionMax = 0.0
+        for region in 0..<regions where counts[region] > 0 {
+            let mean = totals[region] / Double(counts[region])
+            regionMax = max(regionMax, mean)
+            total += totals[region]
+            count += counts[region]
+        }
+        guard count > 0 else { return nil }
+        return AlignedErrorStats(mean: total / Double(count), regionMax: regionMax)
+    }
+
     /// 实测底部静态边距高度：从帧底向上，统计两帧间逐像素几乎不变的连续行数。
     /// 背景：Arc 系浏览器等窗口的 webview 是内嵌卡片，窗口底部有一圈不随内容滚动的
     /// 静态边距/圆角；若把「帧底部 dy 行」当新内容，静态边距会被反复拼进长图（横纹），
@@ -412,6 +470,14 @@ public final class VisionStitcher {
     /// 持续动态区域（视频/GIF/大面积动画）冻结占比超过该值时，认为剩余稳定内容
     /// 不足以可靠配准，返回 .unstableContent 等待画面稳定，不产出错图。
     public var maxDynamicFraction = 0.7
+    /// 重采样流（iPhone 镜像等）验收通道：插值重建 + 压缩噪声使逐像素校验对该类
+    /// 内容本质不可用（真机：confidence 1.0、dy 稳定、对齐误差 ~32 且空间均匀）。
+    /// 满足以下全部条件时信任 Vision dy 追加：高置信度、几乎无水平漂移、
+    /// 对齐误差有界且空间均匀（周期误匹配的误差是结构化集中的，借此区分）。
+    public var acceptsResampledStream = true
+    public var resampledStreamMinConfidence: Float = 0.9
+    public var resampledStreamMaxMeanError = 60.0
+    public var resampledStreamUniformity = 1.5
 
     /// 持续动态区域检测器；帧尺寸变化（几何锁定裁边等）时按新尺寸重建
     private var dynamicTracker: DynamicRegionTracker?
@@ -608,7 +674,8 @@ public final class VisionStitcher {
         tracker?.recordAlignedOverlap(previous: previous, current: current, dy: newPixels)
         if let tracker {
             dynamicTracker = tracker
-            guard tracker.frozenFraction <= maxDynamicFraction else {
+            let unstable = tracker.frozenFraction > maxDynamicFraction
+            if unstable && !isResampledStream(previous: previous, current: current, dy: newPixels, m: m) {
                 // 整帧几乎都在动（如镜像视频流）：不产出错图，等画面稳定后自动恢复
                 return .unstableContent(dy: m.dy)
             }
@@ -616,6 +683,7 @@ public final class VisionStitcher {
         // 运动兜底已通过 128px/320px 两级位移一致性、水平漂移、置信度和重叠门禁；
         // 固定背景或视频会让逐像素校验必然失败，因此仅普通配准继续使用像素校验。
         // 冻结的动态图块从校验抽样中排除，避免视频/GIF 反复触发误判丢帧。
+        // 像素校验失败时，重采样流（镜像窗口等插值+压缩内容）走高置信度均匀误差通道。
         let overlapVerified = registration.usedMovingContent
             || TranslationMeasurer.verifyOverlap(
                 previous: previous,
@@ -623,6 +691,7 @@ public final class VisionStitcher {
                 dy: newPixels,
                 excluding: dynamicTracker
             )
+            || isResampledStream(previous: previous, current: current, dy: newPixels, m: m)
         guard overlapVerified else {
             return .verificationFailed(dy: m.dy)
         }
@@ -731,6 +800,28 @@ public final class VisionStitcher {
             trackerHeight = height
         }
         return dynamicTracker
+    }
+
+    /// 重采样流判定：高置信度 + 小水平漂移 + 对齐误差有界且空间分布均匀。
+    /// 周期内容误匹配的误差集中在纹理带（regionMax/mean 显著大于 1），会被拒绝；
+    /// 真动画/视频流缺少稳定一致的 dy，会在置信度或均匀性上失败。
+    private func isResampledStream(
+        previous: CGImage,
+        current: CGImage,
+        dy: Int,
+        m: ShiftMeasurement
+    ) -> Bool {
+        guard acceptsResampledStream,
+              m.confidence >= resampledStreamMinConfidence,
+              abs(m.dx) <= max(2, Double(current.width) * 0.01),
+              let stats = TranslationMeasurer.alignedErrorStats(
+                  previous: previous, current: current, dy: dy
+              ),
+              stats.mean <= resampledStreamMaxMeanError,
+              stats.regionMax <= stats.mean * resampledStreamUniformity else {
+            return false
+        }
+        return true
     }
 
     private func measureWithMovingContentFallback(

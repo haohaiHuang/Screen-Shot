@@ -18,9 +18,9 @@
       "name": "iPhone 镜像窗口兼容",
       "description": "修复 macOS iPhone 镜像（iPhone Mirroring）投屏窗口的拼接错乱。真机现象：窗口可枚举、画面可捕获，但拼接错乱。先用 SCREENSHOT_DEBUG_DUMP=1 抓镜像窗口帧转储定性根因，再适配；确认为系统层不可配准内容则检测后给出明确用户提示",
       "dependencies": ["V1-T01"],
-      "status": "not-started",
+      "status": "in-progress",
       "acceptance": "真机 iPhone 镜像 debug dump 离线重放（STITCH_REPLAY_DIR）拼接正确，或检测后给出不可截取提示；修复前后重放输出对比记录为证据；./init.sh 全绿",
-      "evidence": ""
+      "evidence": "2026-08-05 根因定性：镜像流是重采样视频源（缩放插值+压缩噪声），逐像素校验本质不可用（正确 dy 对齐误差 ~32 > 容差 20），但 Vision 配准可靠（confidence 1.0、dy 稳定 18）。修复：新增重采样流验收通道（高置信度 + 小 dx + 对齐误差有界 ≤60 且空间均匀 regionMax/mean ≤1.5，基于全重叠区三分段统计）。证据：合成重采样模型 RED（appended 0/4，verificationFailed→unstableContent 链）→ GREEN（逐帧追加、高度 1100）；真机 140234 dump（160 帧）修复前 appended 2 次后全链失败，修复后逐帧 appended、输出 326×1570 长图内容连贯无重复；早期动画帧（mean 57~86、dx 48/96）仍被正确拒绝；./init.sh 157 项全绿。待办：用户真机复验（T05-6）。"
     },
     {
       "id": "V1-T02",

@@ -352,3 +352,14 @@
 - RED 证据：appended 0/4，事件流 firstFrame → verificationFailed(60) →
   unstableContent(150) → unstableContent(300) → unstableContent(391)，与真机镜像
   事件流同构；反例（错位 dy+40 仍被拒绝）通过，作为通道防护基线。
+
+## 2026-08-05 — V1-T05 T05-4/T05-5 修复落地（待真机复验）
+
+- 新增 `TranslationMeasurer.alignedErrorStats`（全重叠区三分段误差统计）与
+  `VisionStitcher.isResampledStream` 验收通道（confidence ≥0.9、|dx| ≤ max(2, 1% 宽)、
+  mean ≤ 60、regionMax/mean ≤ 1.5）；接入 unstableContent 守卫与重叠校验两处兜底。
+- 调试结论：小 dy 时 dy 行样本只落在帧顶局部内容（真机 regionMax 77~108 vs mean 28），
+  误差统计必须覆盖全重叠区（真机全重叠三区 34.5/29.9/31.1，比值 ~1.08）。
+- 合成重采样模型 GREEN；真机 140234 dump 修复后逐帧 appended，输出 326×1570 长图
+  内容连贯；早期真动画帧（mean 57~86、dx 48/96）仍被正确拒绝，通道选择性良好。
+- `./init.sh` 157 项全绿；临时探针已移除。待 T05-6 用户真机复验后标记 done。
