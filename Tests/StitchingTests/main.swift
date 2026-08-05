@@ -828,6 +828,67 @@ do {
     check(noiseAppended == 0 && noiseStitcher.usedHeight == frameHeight,
           "全帧动态不产出错误追加",
           "appended \(noiseAppended)，usedHeight \(noiseStitcher.usedHeight)，事件 \(noiseEvents)")
+
+    // 13) 重采样流（iPhone 镜像模型）：内容每帧经缩放插值重建并叠加压缩噪声，
+    // 逐像素校验必然失败，但 Vision 配准依然可靠（真机：dy=18、confidence 1.0、
+    // 对齐误差 ~32 且空间分布均匀）。引擎应识别「均匀有界误差 + 高置信度 +
+    // 小 dx」的重采样特征并信任 Vision dy 追加，而不是丢帧或转 unstableContent。
+    print("--- 重采样流（镜像窗口模型） ---")
+    func resampledFrame(_ offset: Int, seed: Int) -> CGImage {
+        let src = cropFrame(tall, offsetY: offset, height: frameHeight)
+        // 非整数倍缩放 + 回缩，模拟镜像流的插值重采样
+        let smallW = 167, smallH = 367
+        let small = CGContext(
+            data: nil, width: smallW, height: smallH, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        small.interpolationQuality = .medium
+        small.draw(src, in: CGRect(x: 0, y: 0, width: smallW, height: smallH))
+        let back = CGContext(
+            data: nil, width: width, height: frameHeight, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        back.interpolationQuality = .medium
+        back.draw(small.makeImage()!, in: CGRect(x: 0, y: 0, width: width, height: frameHeight))
+        // 每帧独立的压缩噪声（对齐误差 ~27，超过容差 20 但有界、空间均匀）
+        var bytes = topDownRows(back.makeImage()!)
+        var rng = LCG(state: UInt64(seed &* 31337 &+ 7))
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            for ch in 0..<3 {
+                let noise = Int(rng.next() % 81) - 40
+                bytes[i + ch] = UInt8(clamping: Int(bytes[i + ch]) + noise)
+            }
+        }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+    let resampleOffsets = [0, 60, 150, 300, 500]
+    let resampleStitcher = VisionStitcher()
+    var resampleEvents = [StitchEvent]()
+    for (index, offset) in resampleOffsets.enumerated() {
+        resampleEvents.append(try resampleStitcher.appendFrame(resampledFrame(offset, seed: index + 1)))
+    }
+    let resampleAppended = resampleEvents.filter { if case .appended = $0 { return true }; return false }.count
+    check(resampleAppended == resampleOffsets.count - 1,
+          "重采样流不阻断逐帧追加",
+          "appended \(resampleAppended)/\(resampleOffsets.count - 1)，事件 \(resampleEvents)")
+    if let resampleImage = resampleStitcher.stitchedImage() {
+        let expectedResampleHeight = frameHeight + resampleOffsets.last!
+        check(resampleImage.height == expectedResampleHeight,
+              "重采样流长图高度 \(resampleImage.height) = \(expectedResampleHeight)")
+    } else {
+        check(false, "重采样流场景未产出图像")
+    }
+    // 反例防护：周期内容误匹配是结构化大误差，不应被重采样通道放行——
+    // 由上文「重叠区校验」既有错位断言继续覆盖，此处确认重采样序列的
+    // 错位 dy 仍被拒绝（通道只放宽均匀噪声，不放宽几何错误）。
+    let resamplePairA = resampledFrame(resampleOffsets[1], seed: 101)
+    let resamplePairB = resampledFrame(resampleOffsets[2], seed: 102)
+    let resampleCorrectDY = resampleOffsets[2] - resampleOffsets[1]
+    check(!TranslationMeasurer.verifyOverlap(
+        previous: resamplePairA, current: resamplePairB, dy: resampleCorrectDY + 40
+    ), "重采样序列的错位 dy 仍被像素校验拒绝")
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")
