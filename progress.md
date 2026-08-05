@@ -329,3 +329,19 @@
 - 离线重放：`STITCH_REPLAY_DIR=~/Desktop/ScreenShot-Debug-134628` 输出 1720×2307，
   与保存图像素逐位一致（15,872,160 字节全等；PNG 编码本身不同属正常）。
 - V1-T01 标记 done；下一项 V1-T05 iPhone 镜像窗口兼容。
+
+## 2026-08-05 — V1-T05 T05-2 根因定性（iPhone 镜像）
+
+- 样本：`ScreenShot-Debug-140234`，326×720，160 帧（某汽车 App 页面滚动）。
+- 事件流：firstFrame → appended(18) → 连续 verificationFailed(dy≈18) → 28 帧起
+  unstableContent。Vision 配准全程 confidence 1.0、dy 稳定 18，几何测量本身可靠。
+- 量化探针（frame-0004 vs 0005）：
+  - 同坐标误差仅 5.9（流压缩噪声基线），正确 dy=18 对齐误差 31.9（> 容差 20 → 校验失败）；
+  - dy 扫描 14~22 误差曲线平坦（29.3~35.0），无锐利极小值；上/中/下三区误差均匀
+    （34.5/29.9/31.1）。
+- 根因：镜像流是重采样视频源——手机画面经缩放插值+视频压缩后送入窗口，任何
+  亚像素滚动都使逐像素比较必然失败；这不是配准错误，而是像素级校验对该类内容
+  本质上不可用。DynamicRegionTracker 把整帧判为动态（fraction>0.7）属同源误伤。
+- 修复方向（T05-4）：新增「重采样流」验收通道——verifyOverlap 失败或动态占比
+  超限时，若 confidence ≥ 0.9、|dx| 很小、对齐误差均匀且有界（区分周期误匹配的
+  结构化大误差），则信任 Vision dy 直接追加，不再丢帧/转 unstableContent。
