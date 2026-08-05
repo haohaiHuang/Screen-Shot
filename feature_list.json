@@ -11,7 +11,7 @@
       "dependencies": [],
       "status": "in-progress",
       "acceptance": "合成『滚动 + 局部动态区域』序列断言全绿（动态区冻结为单帧、接缝无重复、dy 测量不被动态区污染）；真机动态页面帧重放无叠影；./init.sh 全绿",
-      "evidence": "2026-08-05 已落地：DynamicRegionTracker（32px 图块、连续 2 次动态冻结、静止立即解冻）+ verifyOverlap 冻结遮蔽（采样区全冻结安全失败）+ .unstableContent 事件与 maxDynamicFraction=0.7 守卫 + StitchSession/UI 计数。合成动态场景 GREEN：冷启动仅 1 次校验失败，appended 300+150+150 补齐位移，高度 1200，静态采样 0 不一致；大面积动态守卫 GREEN（噪声帧不产出假追加，Vision 对纯噪声会给 confidence 1.0 假位移——安全失败路径兜住）。./init.sh 全绿（154 项 PASS）。关键结论：冻结集合是 current 帧坐标，不能遮蔽配准输入（实测 dy 150→288 劣化）。待确认：动态区域输出统一相位冻结是否纳入本 Task；真机动态页面帧重放未做。"
+      "evidence": "2026-08-05 已落地：DynamicRegionTracker（32px 图块、连续 2 次动态冻结、静止立即解冻）+ verifyOverlap 冻结遮蔽（采样区全冻结安全失败）+ .unstableContent 事件与 maxDynamicFraction=0.7 守卫 + StitchSession/UI 计数。合成动态场景 GREEN：冷启动仅 1 次校验失败，appended 300+150+150 补齐位移，高度 1200，静态采样 0 不一致；大面积动态守卫 GREEN（噪声帧不产出假追加，Vision 对纯噪声会给 confidence 1.0 假位移——安全失败路径兜住）。./init.sh 全绿（154 项 PASS）。关键结论：冻结集合是 current 帧坐标，不能遮蔽配准输入（实测 dy 150→288 劣化）。待确认：动态区域输出冻结为首帧已确认延后至候选能力（锁定首帧、后续相位不进长图）；真机动态页面帧重放未做，为收尾前最后一项。"
     },
     {
       "id": "V1-T05",

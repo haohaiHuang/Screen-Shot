@@ -316,3 +316,9 @@
 - StitchSession 新增 unstableContentCount 并在状态栏显示（play.rectangle.on.rectangle）。
 - ARCHITECTURE.md 补动态区域章节与事件清单；feature_list.json V1-T01 转 in-progress。
 - 未做：动态区域输出统一相位冻结（待用户确认范围）；真机动态页面帧重放（待真机）。
+
+## 2026-08-05 — V1-T01 范围定案
+
+- 用户确认：动态区域输出冻结语义为「锁定首帧、后续相位不进长图」，作为后续优化项
+  移入 V1_PLAN 非阻塞候选能力，不纳入 V1-T01。
+- V1-T01 保持 in-progress，收尾前最后一项：真机动态页面帧重放验证无叠影。
