@@ -345,3 +345,10 @@
 - 修复方向（T05-4）：新增「重采样流」验收通道——verifyOverlap 失败或动态占比
   超限时，若 confidence ≥ 0.9、|dx| 很小、对齐误差均匀且有界（区分周期误匹配的
   结构化大误差），则信任 Vision dy 直接追加，不再丢帧/转 unstableContent。
+
+## 2026-08-05 — V1-T05 T05-3 RED 确认
+
+- 合成模型：非整数倍缩放重采样 + 每帧 ±40 均匀噪声（对齐误差 ~27，超容差 20）。
+- RED 证据：appended 0/4，事件流 firstFrame → verificationFailed(60) →
+  unstableContent(150) → unstableContent(300) → unstableContent(391)，与真机镜像
+  事件流同构；反例（错位 dy+40 仍被拒绝）通过，作为通道防护基线。
