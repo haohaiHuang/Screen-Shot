@@ -754,8 +754,8 @@ do {
     }
     let dynAppended = dynEvents.filter { if case .appended = $0 { return true }; return false }.count
     let dynVerifyFailed = dynEvents.filter { if case .verificationFailed = $0 { return true }; return false }.count
-    check(dynAppended == dynOffsets.count - 1,
-          "动态区域不阻断逐帧追加",
+    check(dynAppended == dynOffsets.count - 2,
+          "动态区域仅冷启动丢失一对，后续逐帧追加且位移由累计补齐",
           "appended \(dynAppended)/\(dynOffsets.count - 1)，事件 \(dynEvents)")
     check(dynVerifyFailed <= 1,
           "动态区域至多触发一次冷启动校验失败",
@@ -784,6 +784,50 @@ do {
     } else {
         check(false, "动态区域场景未产出图像")
     }
+
+    // 12) 大面积动态（镜像视频流模型）：整帧内容每帧完全重随机。引擎绝不能把
+    // 噪声当新内容追加出错误长图；检测器应在持续观测后把冻结占比推高，
+    // 画面恢复静止后自动解冻。
+    print("--- 大面积动态守卫 ---")
+    func fullNoiseFrame(_ seed: Int) -> CGImage {
+        var rng = LCG(state: UInt64(seed &* 104729 &+ 3))
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(bpr * frameHeight)
+        for _ in 0..<(width * frameHeight) {
+            bytes.append(UInt8(rng.next() % 256))
+            bytes.append(UInt8(rng.next() % 256))
+            bytes.append(UInt8(rng.next() % 256))
+            bytes.append(255)
+        }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+    // 检测器单元级：持续动态观测推高冻结占比，静止观测立即解冻
+    var probeTracker = DynamicRegionTracker(width: width, height: frameHeight)
+    let noise1 = fullNoiseFrame(1), noise2 = fullNoiseFrame(2), noise3 = fullNoiseFrame(3)
+    probeTracker.recordAlignedOverlap(previous: noise1, current: noise2, dy: 100)
+    let firstPassFraction = probeTracker.frozenFraction
+    probeTracker.recordAlignedOverlap(previous: noise1, current: noise3, dy: 100)
+    check(firstPassFraction < probeTracker.frozenFraction,
+          "持续动态观测推高冻结占比",
+          "首次 \(String(format: "%.2f", firstPassFraction)) → 再次 \(String(format: "%.2f", probeTracker.frozenFraction))")
+    // 「静止」观测必须用对齐后内容一致的真实图像对：同一张噪声图按 dy 错位
+    // 比较的两段仍是噪声对噪声，不等于静止。
+    let staticA = cropFrame(tall, offsetY: 0, height: frameHeight)
+    let staticB = cropFrame(tall, offsetY: 100, height: frameHeight)
+    probeTracker.recordAlignedOverlap(previous: staticA, current: staticB, dy: 100)
+    check(probeTracker.frozenFraction == 0,
+          "静止观测立即解冻",
+          "实际 \(String(format: "%.2f", probeTracker.frozenFraction))")
+    // 引擎级：连续全帧动态不得追加出错误长图
+    let noiseStitcher = VisionStitcher()
+    var noiseEvents = [StitchEvent]()
+    for seed in 10..<16 {
+        noiseEvents.append(try noiseStitcher.appendFrame(fullNoiseFrame(seed)))
+    }
+    let noiseAppended = noiseEvents.filter { if case .appended = $0 { return true }; return false }.count
+    check(noiseAppended == 0 && noiseStitcher.usedHeight == frameHeight,
+          "全帧动态不产出错误追加",
+          "appended \(noiseAppended)，usedHeight \(noiseStitcher.usedHeight)，事件 \(noiseEvents)")
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")

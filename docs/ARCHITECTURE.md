@@ -20,6 +20,7 @@
 | 会话 UI | `Sources/ScreenShot/CaptureSession/CaptureSessionView.swift` | 实时预览、状态和操作按钮 |
 | 拼接引擎 | `Sources/Stitching/VisionStitcher.swift` | 位移测量、校验、裁边与增量画布 |
 | 质量跟踪 | `Sources/Stitching/StitchQualityTracker.swift` | 连续失败、重叠规则和可恢复告警 |
+| 动态区域检测 | `Sources/Stitching/DynamicRegionTracker.swift` | 视频/GIF/动画图块的持续动态检测与冻结 |
 | 应用元数据 | `Packaging/Info.plist` | 固定显示名称、Bundle ID、版本、图标和权限用途说明 |
 | 标准打包 | `scripts/package-app.sh` | Release 构建、`.app` 组装、ad-hoc 签名和产物自检 |
 
@@ -75,6 +76,19 @@ SwiftPM 裸可执行方式则提示手工重启。枚举失败和缩略图失败
 原始首帧为准，因此不会丢失完整窗口宽度或重复顶部区域。普通页面继续使用原来的
 全窗配准和逐像素重叠校验。
 
+### 持续动态区域（视频/GIF/动画）
+
+`DynamicRegionTracker` 把帧划分为 32px 图块，对每一对位移可信的相邻帧（含重叠
+校验失败的对——那往往正是动态内容造成的）比较对齐后的重叠区：图块平均像素差
+连续 2 次超阈值即冻结，观测到一次静止立即解冻，因此冻结集合只跟踪当前仍在动
+的区域。重叠校验跳过冻结图块；采样区全被冻结时安全失败，因为纯噪声帧上
+Vision 也会给出高置信度假位移。冻结占比超过 `maxDynamicFraction`（0.7）时返回
+`.unstableContent`，不产出错图，画面稳定后检测器自动解冻恢复。
+
+冻结集合以 current 帧坐标记录，不能用于遮蔽配准输入：previous 中的动态区域有
+dy 行偏移，同坐标遮蔽会误毁静态配准证据（实测 dy 由 150 劣化为 288）。Vision
+配准对中等占比的动态区域本身足够鲁棒，因此只有重叠校验做遮蔽。
+
 ### 几何锁定与固定界面裁剪
 
 首次累计滚动达到 `8px` 后，引擎锁定本次会话的几何：
@@ -119,6 +133,7 @@ SwiftPM 裸可执行方式则提示手工重启。枚举失败和缩略图失败
 - `verificationFailed`
 - `insufficientOverlap`
 - `unexpectedMotion`
+- `unstableContent`
 - `limitReached`
 
 会话将这些事件映射为追加、丢弃、低置信度和校验失败计数，并在达到高度上限时自动
@@ -168,11 +183,14 @@ SwiftPM 裸可执行方式则提示手工重启。枚举失败和缩略图失败
 - 捕获生命周期转换、重复操作幂等、完成/失败原因和窗口尺寸锁定
 - 权限授权、拒绝、撤销、重检合并、真实枚举许可和普通错误分类
 - 连续质量失败阈值、成功恢复、静止不误报和 95% 重叠边界
+- 动态内容区域：视频带不阻断追加、至多一次冷启动校验失败、静态内容一致
+- 大面积动态：持续观测推高冻结占比、静止立即解冻、全帧噪声不产出错误追加
 - 通过环境变量启用的真实帧离线重放
 
 ## v1.0 规划与未实现能力
 
-- v1.0 `V1-T01`：稳定帧采样，以及视频、GIF 和窗口动画区域的检测与单帧冻结
+- v1.0 `V1-T01`：稳定帧采样与动态区域检测已落地（`DynamicRegionTracker` +
+  `.unstableContent` 守卫）；动态区域输出统一相位冻结仍为待确认范围
 - v1.0 `V1-T02`：安全追加底部安全区内的最后页面内容
 - v1.0 `V1-T03`：极端低纹理场景增强
 - v1.0 `V1-T04`：Developer ID 签名、公证和正式分发验证

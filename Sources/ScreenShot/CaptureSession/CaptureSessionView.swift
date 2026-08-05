@@ -156,6 +156,11 @@ struct CaptureSessionView: View {
                     .foregroundStyle(.orange)
                     .help("异常反向位移帧数（可能是向上滚动、快速滚动或动态内容干扰）")
             }
+            if session.unstableContentCount > 0 {
+                Label("\(session.unstableContentCount)", systemImage: "play.rectangle.on.rectangle")
+                    .foregroundStyle(.orange)
+                    .help("动态内容占比过高的帧数（视频/GIF/大面积动画，未追加，画面稳定后自动恢复）")
+            }
             Spacer()
             if let confidence = session.lastConfidence {
                 Text(String(format: "置信度 %.2f", confidence))

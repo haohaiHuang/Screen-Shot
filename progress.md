@@ -272,3 +272,47 @@
 - 修复方向：DynamicRegionTracker 按帧图块记录对齐后重叠区的持续动态区域；
   配准与重叠校验遮蔽冻结图块；检测器从带置信度的测量对（含校验失败对）学习，
   冷启动允许至多一次校验失败。
+
+## 2026-08-05 — V1-T01 进行中（会话中断快照，额度原因暂停）
+
+已完成（本地未提交前已验证）：
+- `Sources/Stitching/DynamicRegionTracker.swift` 新增：32px 图块网格，对齐重叠区逐图块
+  比较，连续 2 次动态冻结、一次静止立即解冻；帧尺寸变化由 VisionStitcher 重建。
+- `VisionStitcher`：新增 `.unstableContent(dy:)` 事件与 `maxDynamicFraction = 0.7` 守卫；
+  每个可信测量对（含校验失败对）在重叠校验前更新检测器；`verifyOverlap` 新增
+  `excluding:` 参数跳过冻结图块，采样区全冻结时安全失败（false）。
+- `StitchQualityTracker`：`.unstableContent` 计入质量失败。
+- 关键调试结论（勿回退）：
+  1. 冻结集合是 current 帧坐标，不能用于遮蔽配准输入——previous 中动态区有 dy 偏移，
+     同坐标遮蔽误毁静态证据，实测 dy 由 150 劣化为 288；配准不遮蔽，只遮蔽重叠校验。
+  2. 纯噪声帧 Vision 会给出 confidence 1.0 的假位移；verifyOverlap 采样区全冻结时
+     必须安全失败，不能 vacuous 放行（已改回 count==0 → false）。
+  3. 曾引入又移除 `maskingFrozenTiles` 与 `measureWithDynamicMask`；`ensureDynamicTracker`
+     必须写入 trackerWidth/Height，否则每次重建检测器、计数不累计（已修复）。
+- 合成动态区域场景（400×600、全宽 300px 视频带）GREEN：事件流 firstFrame →
+  verificationFailed(150，冷启动) → appended(300) → appended(150) → appended(150)，
+  高度 1200，静态内容采样一致；断言已修正为「仅冷启动丢一对，位移由累计补齐」。
+
+待办（下次会话从这里继续）：
+1. Tests/StitchingTests/main.swift 第 12 节「大面积动态守卫」还有 2 项 RED：
+   a. 「静止观测立即解冻」探针写错了——同一张噪声图按 dy=100 错位比较仍是噪声对噪声。
+      修复（被用户中断的编辑）：改用 `cropFrame(tall, offsetY: 0/100, height: frameHeight)`
+      真实图像对做静止观测，断言 frozenFraction == 0。
+   b. 「全帧动态不产出错误追加」：verifyOverlap 已改安全失败，重新跑应恢复 appended 0；
+      若仍有假追加，检查 unexpectedMotion 早退路径（该路径不更新检测器，属预期）。
+2. `swift run StitchingTests` 全绿后接入 StitchSession/CaptureSessionView
+   （unstableContentCount 计数与 UI 标签，仿照 lowConfidenceCount 既有模式，
+   位置 Sources/ScreenShot/CaptureSession/StitchSession.swift:185-193 事件 switch 与
+   CaptureSessionView.swift:139-156 统计标签）。
+3. `./init.sh` 全绿 → 更新 ARCHITECTURE.md/feature_list.json/session-handoff.md →
+   feat commit。「输出冻结为单帧（统一相位）」未实现，需在任务收尾时与用户确认
+   是否纳入本 Task 范围。
+
+## 2026-08-05 — V1-T01 检测与守卫落地（引擎 + 应用接入 GREEN）
+
+- 修复中断快照遗留的 2 项 RED：静止探针改用真实图像对（同图噪声错位比较不等于静止）；
+  verifyOverlap 采样区全冻结安全失败后，全帧噪声序列不再产出假追加。
+- `./init.sh` 全绿：154 项 PASS，含合成动态区域、大面积动态守卫两组新场景。
+- StitchSession 新增 unstableContentCount 并在状态栏显示（play.rectangle.on.rectangle）。
+- ARCHITECTURE.md 补动态区域章节与事件清单；feature_list.json V1-T01 转 in-progress。
+- 未做：动态区域输出统一相位冻结（待用户确认范围）；真机动态页面帧重放（待真机）。

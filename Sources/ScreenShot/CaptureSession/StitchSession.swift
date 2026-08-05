@@ -18,6 +18,7 @@ final class StitchSession: ObservableObject {
     @Published private(set) var verificationFailedCount = 0
     @Published private(set) var insufficientOverlapCount = 0
     @Published private(set) var unexpectedMotionCount = 0
+    @Published private(set) var unstableContentCount = 0
     @Published private(set) var consecutiveQualityFailureCount = 0
     @Published private(set) var qualityWarning: StitchQualityWarning?
     @Published private(set) var lastConfidence: Float?
@@ -191,6 +192,8 @@ final class StitchSession: ObservableObject {
                 lastConfidence = confidence
             case .verificationFailed:
                 verificationFailedCount += 1
+            case .unstableContent:
+                unstableContentCount += 1
             case .limitReached:
                 await finish(reason: .heightLimit)
             }

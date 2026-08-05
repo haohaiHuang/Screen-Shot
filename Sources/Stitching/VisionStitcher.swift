@@ -140,8 +140,18 @@ public enum TranslationMeasurer {
     /// 周期性内容（列表行、段落）可能使配准锁错位移倍数且置信度仍为 1.0；
     /// 错位一个周期时内容只是「相似」而非「一致」，逐像素比对可识别。
     /// 抽样中间 80% 列（避开滚动条/边缘），容忍亚像素抗锯齿噪声。
+    /// excluding 提供持续动态区域（视频/GIF）图块：这些像素对齐后必然不一致，
+    /// 抽样时跳过；若整片采样区都被冻结，则没有稳定内容可校验，安全失败——
+    /// 纯噪声帧上 Vision 也会给出高置信度假位移（实测 confidence 1.0、dy 随意），
+    /// 不能放行；极端动态占比由 VisionStitcher 的 maxDynamicFraction 守卫处理。
     /// 注意：CGImage 裁剪共享原始缓冲，裸索引 dataProvider 数据不可靠，须先绘制到紧凑缓冲。
-    public static func verifyOverlap(previous: CGImage, current: CGImage, dy: Int, tolerance: Double = 20) -> Bool {
+    public static func verifyOverlap(
+        previous: CGImage,
+        current: CGImage,
+        dy: Int,
+        tolerance: Double = 20,
+        excluding tracker: DynamicRegionTracker? = nil
+    ) -> Bool {
         guard dy > 0, dy < previous.height, dy < current.height,
               previous.width == current.width else { return false }
         let width = previous.width
@@ -162,6 +172,10 @@ public enum TranslationMeasurer {
         for row in stride(from: 0, to: sampleHeight, by: 3) {
             let rowOffset = row * bpr
             for x in stride(from: xStart, to: xEnd, by: 3) {
+                // 冻结图块在两个帧坐标系下的对应位置都跳过
+                if let tracker, tracker.isFrozen(x: x, y: row) || tracker.isFrozen(x: x, y: row + dy) {
+                    continue
+                }
                 let i = rowOffset + x * 4
                 for ch in 0..<3 { // 忽略 alpha
                     total += abs(Double(prevData[i + ch]) - Double(currData[i + ch]))
@@ -362,6 +376,9 @@ public enum StitchEvent: Sendable, Equatable {
     case lowConfidence(dy: Double, confidence: Float)
     /// 未追加：重叠区像素校验失败（疑似周期内容锁错位移），不静默产出错图
     case verificationFailed(dy: Double)
+    /// 未追加：持续动态区域（视频/GIF/大面积动画）占比过高，剩余稳定内容不足以
+    /// 可靠配准；不产出错图，等画面稳定后自动恢复
+    case unstableContent(dy: Double)
     /// 已达长图高度上限，应结束捕获
     case limitReached(totalHeight: Int)
 }
@@ -392,6 +409,14 @@ public final class VisionStitcher {
     public var minimumStaticSideWidth = 8
     /// 首次滚动达到该位移后再锁定裁剪几何；过小位移不足以区分静态栏与滚动内容。
     public var geometryCalibrationMinShift = 8.0
+    /// 持续动态区域（视频/GIF/大面积动画）冻结占比超过该值时，认为剩余稳定内容
+    /// 不足以可靠配准，返回 .unstableContent 等待画面稳定，不产出错图。
+    public var maxDynamicFraction = 0.7
+
+    /// 持续动态区域检测器；帧尺寸变化（几何锁定裁边等）时按新尺寸重建
+    private var dynamicTracker: DynamicRegionTracker?
+    private var trackerWidth = 0
+    private var trackerHeight = 0
 
     private var lastFrame: CGImage?
     /// 固定区域把全帧配准锁零时使用的近邻参考；与最后一次成功追加帧分离，
@@ -577,13 +602,26 @@ public final class VisionStitcher {
         guard usedHeight + newPixels <= maxTotalHeight else {
             return .limitReached(totalHeight: usedHeight)
         }
+        // 持续动态区域学习：只要本轮位移可信，无论校验是否通过都按对齐结果观测，
+        // 校验失败对往往正是动态内容导致的，恰好是检测器最需要学习的样本。
+        var tracker = ensureDynamicTracker(width: current.width, height: current.height)
+        tracker?.recordAlignedOverlap(previous: previous, current: current, dy: newPixels)
+        if let tracker {
+            dynamicTracker = tracker
+            guard tracker.frozenFraction <= maxDynamicFraction else {
+                // 整帧几乎都在动（如镜像视频流）：不产出错图，等画面稳定后自动恢复
+                return .unstableContent(dy: m.dy)
+            }
+        }
         // 运动兜底已通过 128px/320px 两级位移一致性、水平漂移、置信度和重叠门禁；
         // 固定背景或视频会让逐像素校验必然失败，因此仅普通配准继续使用像素校验。
+        // 冻结的动态图块从校验抽样中排除，避免视频/GIF 反复触发误判丢帧。
         let overlapVerified = registration.usedMovingContent
             || TranslationMeasurer.verifyOverlap(
                 previous: previous,
                 current: current,
-                dy: newPixels
+                dy: newPixels,
+                excluding: dynamicTracker
             )
         guard overlapVerified else {
             return .verificationFailed(dy: m.dy)
@@ -648,6 +686,9 @@ public final class VisionStitcher {
         initialHeight = 0
         fullInitialFrame = nil
         segmentCount = 0
+        dynamicTracker = nil
+        trackerWidth = 0
+        trackerHeight = 0
     }
 
     private func measureWithBottomCompensation(previous: CGImage, current: CGImage) throws -> ShiftMeasurement {
@@ -679,6 +720,17 @@ public final class VisionStitcher {
         let measurement: ShiftMeasurement
         let previous: CGImage
         let usedMovingContent: Bool
+    }
+
+    /// 帧尺寸变化（首帧、几何锁定裁边）时按新尺寸重建检测器。
+    private func ensureDynamicTracker(width: Int, height: Int) -> DynamicRegionTracker? {
+        guard width > 0, height > 0 else { return nil }
+        if dynamicTracker == nil || trackerWidth != width || trackerHeight != height {
+            dynamicTracker = DynamicRegionTracker(width: width, height: height)
+            trackerWidth = width
+            trackerHeight = height
+        }
+        return dynamicTracker
     }
 
     private func measureWithMovingContentFallback(
