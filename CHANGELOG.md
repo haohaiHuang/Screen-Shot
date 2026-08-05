@@ -5,6 +5,15 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] - v1.0 开发中（分支 v1.0）
+
+### 新增（V1-T01）
+
+- 持续动态区域检测 `DynamicRegionTracker`：32px 图块对齐比较，连续动态冻结、
+  静止立即解冻；重叠校验跳过冻结图块，视频/GIF 不再反复触发误判丢帧
+- 动态占比过高时返回 `.unstableContent` 并告警，不产出错图，画面稳定后自动恢复
+- 捕获状态栏新增动态内容帧数统计
+
 ## [0.8.0] - 2026-07-31
 
 ### 新增

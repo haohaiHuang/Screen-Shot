@@ -8,7 +8,7 @@ Project harness for reliable agent-assisted development.
 - **Platform**: macOS 26+ 原生桌面应用（普通窗口形态，Liquid Glass 风格）
 - **Tech stack**: Swift 6 + SwiftUI + ScreenCaptureKit；拼接 = Vision 配准主引擎；Ollama 仅为未来候选能力；SwiftPM 构建
 - **文档**: `README.md`（使用）· `docs/PLAN.md`（v0.x 路线）· `docs/V1_PLAN.md`（v1.0 草案）· `docs/ARCHITECTURE.md`（当前实现）
-- **Current phase**: v1.0 开发中（分支 `v1.0`，从 `v0.8.0` 标签创建）；执行状态以 `feature_list.json` v1.0 独立状态表为准，当前任务 V1-T01；v0.x 已冻结，不在本分支夹带 v0.x 功能变更
+- **Current phase**: v1.0 开发中（分支 `v1.0`，从 `v0.8.0` 标签创建）；执行状态以 `feature_list.json` v1.0 独立状态表为准，当前任务 V1-T05；v0.x 已冻结，不在本分支夹带 v0.x 功能变更
 
 ## Startup Workflow
 
