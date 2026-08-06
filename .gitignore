@@ -10,3 +10,6 @@ xcuserdata/
 
 # 临时文件
 *.log
+
+# 真机调试帧转储
+ScreenShot-Debug-*/
