@@ -9,6 +9,13 @@ public struct ShiftMeasurement: Sendable {
     public let dx: Double
     /// Vision 配准置信度（0~1）
     public let confidence: Float
+
+    /// 公开初始化器：Vision 测量之外的路径（验收通道单测、外部注入测量值）也可构造
+    public init(dy: Double, dx: Double, confidence: Float) {
+        self.dy = dy
+        self.dx = dx
+        self.confidence = confidence
+    }
 }
 
 public enum StitchError: Error {
@@ -805,7 +812,8 @@ public final class VisionStitcher {
     /// 重采样流判定：高置信度 + 小水平漂移 + 对齐误差有界且空间分布均匀。
     /// 周期内容误匹配的误差集中在纹理带（regionMax/mean 显著大于 1），会被拒绝；
     /// 真动画/视频流缺少稳定一致的 dy，会在置信度或均匀性上失败。
-    private func isResampledStream(
+    /// 公开以供验收通道单测（合成帧对直接注入测量值，不依赖 Vision 复现锁定）。
+    public func isResampledStream(
         previous: CGImage,
         current: CGImage,
         dy: Int,

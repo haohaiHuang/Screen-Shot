@@ -83,6 +83,68 @@ func cropFrame(_ tall: CGImage, offsetY: Int, height: Int) -> CGImage {
     tall.cropping(to: CGRect(x: 0, y: offsetY, width: tall.width, height: height))!
 }
 
+/// 生成周期自相似的高图：布局骨架每周期相同（头图色带/纹理行/竖条位置固定），
+/// 填充内容每周期独立（不同色调、不同彩色纹理行）——模拟门店/商品卡片列表。
+/// 卡片必须「相似不相同」：完全相同的周期内容在错误周期对齐下误差也为零，
+/// 无法复现真机 083213「错误周期对齐误差 47~54 vs 正确对齐 16~21」的可区分信号。
+func makePeriodicCards(width: Int, period: Int, periods: Int) -> CGImage {
+    let height = period * periods
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let ctx = CGContext(
+        data: nil, width: width, height: height,
+        bitsPerComponent: 8, bytesPerRow: 0,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.setFillColor(red: 0.94, green: 0.94, blue: 0.95, alpha: 1)
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    for p in 0..<periods {
+        let y0 = p * period
+        var rng = LCG(state: UInt64(0xCA7D &+ p &* 7919))
+        // 卡片头图色带：位置固定，色调每周期不同
+        let hue = rng.nextDouble()
+        ctx.setFillColor(
+            red: 0.2 + 0.6 * hue,
+            green: 0.3 + 0.4 * rng.nextDouble(),
+            blue: 0.9 - 0.6 * hue,
+            alpha: 1
+        )
+        ctx.fill(CGRect(x: 8, y: y0 + 16, width: width - 16, height: 90))
+        // 色带内噪点（模拟头图内容）
+        for _ in 0..<60 {
+            let x = 10 + rng.nextDouble() * Double(width - 30)
+            let y = Double(y0 + 18) + rng.nextDouble() * 84
+            let g = rng.nextDouble()
+            ctx.setFillColor(red: g, green: g, blue: g, alpha: 0.5)
+            ctx.fill(CGRect(
+                x: x, y: y,
+                width: 6 + rng.nextDouble() * 20,
+                height: 6 + rng.nextDouble() * 12
+            ))
+        }
+        // 无公度竖条（水平锚点，避免 dx 歧义——同 makeTallImage 的边条经验）
+        ctx.setFillColor(red: 0.85, green: 0.3, blue: 0.3, alpha: 1)
+        ctx.fill(CGRect(x: Int(Double(width) * 0.23), y: y0, width: 3, height: period))
+        ctx.fill(CGRect(x: Int(Double(width) * 0.67), y: y0, width: 3, height: period))
+        // 纹理行：行位置固定，每周期内容不同（彩色块，拉大卡片间差异）
+        for row in stride(from: 130, to: period - 30, by: 22) {
+            var x = 16
+            while x < width - 40 {
+                let w = 20 + Int(rng.nextDouble() * 80)
+                ctx.setFillColor(
+                    red: 0.15 + rng.nextDouble() * 0.7,
+                    green: 0.15 + rng.nextDouble() * 0.7,
+                    blue: 0.15 + rng.nextDouble() * 0.7,
+                    alpha: 1
+                )
+                ctx.fill(CGRect(x: x, y: y0 + row, width: w, height: 10))
+                x += w + 12
+            }
+        }
+    }
+    return ctx.makeImage()!
+}
+
 // MARK: - 测试
 
 print("--- 连续拼接质量告警 ---")
@@ -889,6 +951,80 @@ do {
     check(!TranslationMeasurer.verifyOverlap(
         previous: resamplePairA, current: resamplePairB, dy: resampleCorrectDY + 40
     ), "重采样序列的错位 dy 仍被像素校验拒绝")
+
+    // 14) 周期锁定（真机 083213 根因）：页面内容以 ~450px 周期自相似（门店卡片
+    // 列表）时，Vision 可能越过真实小位移锁到周期倍数（真机：真实 dy≈14~17 报
+    // 451/470，confidence 1.0），且周期内容在错误对齐下误差同样有界且均匀
+    // （47~54 < 60），重采样通道的统计口径无法区分，逐帧追加出 ~1800px 重复内容。
+    // 通道应在「离群大步长 + 存在误差显著更低的更小候选位移」时判为周期锁定并
+    // 拒绝；真实快速滚动在更小候选上误差都高，必须照常放行。
+    // 注：合成的「相似不相同」卡片上 Vision 能测出真实小位移（卡片差异使正确
+    // 对齐成为全局最优），无法复现真机锁定，故直接注入 measured dy 单测通道判定。
+    print("--- 周期锁定（自相似页面，083213 模型） ---")
+    // 与 13) 相同的重采样模型（非整数倍缩放 + 每帧 ±40 噪声），但作用于任意源图
+    func resampleContent(_ src: CGImage, seed: Int) -> CGImage {
+        let smallW = 167, smallH = 367
+        let small = CGContext(
+            data: nil, width: smallW, height: smallH, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        small.interpolationQuality = .medium
+        small.draw(src, in: CGRect(x: 0, y: 0, width: smallW, height: smallH))
+        let back = CGContext(
+            data: nil, width: width, height: frameHeight, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        back.interpolationQuality = .medium
+        back.draw(small.makeImage()!, in: CGRect(x: 0, y: 0, width: width, height: frameHeight))
+        var bytes = topDownRows(back.makeImage()!)
+        var rng = LCG(state: UInt64(seed &* 31337 &+ 7))
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            for ch in 0..<3 {
+                let noise = Int(rng.next() % 81) - 40
+                bytes[i + ch] = UInt8(clamping: Int(bytes[i + ch]) + noise)
+            }
+        }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+    let cardPeriod = 450
+    let periodicTall = makePeriodicCards(width: width, period: cardPeriod, periods: 6)
+    // 真实 dy = 14；Vision 周期锁定报 464 = 450 + 14（真机 155→156 报 470 的同构）
+    let lockPrevious = resampleContent(cropFrame(periodicTall, offsetY: 900, height: frameHeight), seed: 201)
+    let lockCurrent = resampleContent(cropFrame(periodicTall, offsetY: 914, height: frameHeight), seed: 202)
+    let lockedMeasurement = ShiftMeasurement(dy: 464, dx: 0, confidence: 1.0)
+    let channelProbe = VisionStitcher()
+    // 根因证据：现有统计口径确实放行周期锁定（错误对齐误差有界且空间均匀），
+    // 这正是 083213 中 156/157/168 帧被逐帧追加的原因——此断言在修复前后都应成立
+    if let lockStats = TranslationMeasurer.alignedErrorStats(
+        previous: lockPrevious, current: lockCurrent, dy: 464
+    ) {
+        check(
+            lockStats.mean <= 60 && lockStats.regionMax <= lockStats.mean * 1.5,
+            "周期锁定的对齐误差有界且均匀（现有统计口径无法区分）",
+            "mean \(String(format: "%.1f", lockStats.mean))，regionMax/mean \(String(format: "%.2f", lockStats.regionMax / lockStats.mean))"
+        )
+    } else {
+        check(false, "周期锁定场景误差统计失败")
+    }
+    check(
+        !channelProbe.isResampledStream(
+            previous: lockPrevious, current: lockCurrent, dy: 464, m: lockedMeasurement
+        ),
+        "周期锁定的大步长被验收通道拒绝"
+    )
+    // 正例对照：真实大步长滚动（true dy = 400）在更小候选位移上误差都高，
+    // 探针找不到更优点，通道必须放行
+    let fastPrevious = resampleContent(cropFrame(tall, offsetY: 1000, height: frameHeight), seed: 203)
+    let fastCurrent = resampleContent(cropFrame(tall, offsetY: 1400, height: frameHeight), seed: 204)
+    check(
+        channelProbe.isResampledStream(
+            previous: fastPrevious, current: fastCurrent, dy: 400,
+            m: ShiftMeasurement(dy: 400, dx: 0, confidence: 1.0)
+        ),
+        "真实快速滚动的大步长仍被验收通道放行"
+    )
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")
