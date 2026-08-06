@@ -414,3 +414,54 @@ regionMax/mean ≈ 1），重采样流验收通道的统计口径无法区分：
   修复前即通过，探针不得破坏。
 
 （GREEN 实现与重放验证证据见本条目下方续记。）
+
+### GREEN 实现（阶段性快照：单测场景 14 全绿，重放/init.sh 待续）
+
+- **探针**（`TranslationMeasurer.periodLockProbe`，与 alignedErrorStats 同全重叠抽样
+  口径）：触发条件 `dy > max(96, 4 × 最近 8 次 appended newPixels 中位数)`（样本 <4
+  只用绝对阈值 96）；扫描 = 小区间密扫 [1,32] 步长 2 + 大区间粗扫步长 max(8, dy/16)
+  + 最优点 ±粗扫步长细化步长 2；判定 `bestError ≤ 0.7 × baseError`。
+  真机帧对离线验证：err(15~23)≈16~19 vs err(391~470)≈46~53，比值 0.33~0.41；
+  合成正例（真实快速滚动 dy=400）比值 1.10 放行。0.7 系数未调整。
+- **接线修正 1（守卫独立化）**：探针最初只挂 isResampledStream，重放发现
+  frame-0157/0168 重测经 verifyOverlap 通路放行（appended 470/414）——守卫上移到
+  appendFrame（tracker 观测之后、unstableContent/verifyOverlap 之前），拦截所有
+  追加路径；isResampledStream 内保留同一判定（通道语义完整 + 单测入口）。
+- **接线修正 2（锁定记忆）**：守卫版重放中 frame-0159 重测仍 appended(470)——
+  重测帧对误差分辨力随累计位移退化（错位趋近相邻周期，探针比值 >0.7 放行）。
+  新增 lastPeriodLock（基准帧 ObjectIdentifier + 锁定 dy）：同基准、dy 漂移
+  ≤24（真机漂移 ≤1）的重测直接维持拒绝；追加成功/reset 清除。
+  合成 RED：current=offset 1364（=900+464）帧对 err(464)=23.7 前置放行、探针
+  比值 1.78 放行，无记忆时 FAIL「周期锁定后同基准相近 dy 的重测维持拒绝」。
+- 新增参数：rejectsPeriodLock / periodLockMinStep=96 / periodLockSpeedFactor=4.0 /
+  periodLockErrorRatio=0.7 / periodLockRetestTolerance=24；recentAppendedPixels（最近
+  8 次 appended）随 reset 清除。为可测试性公开 isResampledStream 与
+  ShiftMeasurement 初始化器（RED 提交 98c713c 已含）。
+- 已知边界：锁定记忆无法区分「Vision 再次锁定」与「同基准窗口内真实大滚动」；
+  后者概率极低（基准帧为 ~100ms 前画面），拒绝代价为丢帧+既有质量告警兜底。
+- **待续（限额暂停）**：完整 `swift run StitchingTests` 末行 ALL TESTS PASSED 复核
+  （锁定记忆后 grep 确认场景 14 六项 PASS）；083213 重放验证（预期 156~159、
+  167~173 大追加全拒，高度 ~2262±；上一版守卫无记忆为 2732）；PIL 重复块对比；
+  `./init.sh` 全部 runner；docs 提交与 feature_list.json 收尾。
+
+### 验证续记（限额恢复后，全部通过）
+
+- **单测复核 GREEN**：`swift run StitchingTests` 末行 ALL TESTS PASSED；
+  场景 14「周期锁定」7 项全 PASS（原记录写六项，含锁定记忆重测项共七项）。
+- **重放诊断增强**（`Tests/StitchingTests/main.swift`）：重放事件摘要原为前 12 个
+  非 discarded 事件上限，拒绝类事件（verificationFailed/unstableContent/
+  insufficientOverlap/lowConfidence）超出上限即丢失；改为前 12 条之外始终保留
+  拒绝类事件，使周期锁定拦截逐帧可见。
+- **083213 重放 GREEN**：frame-0156~0173 全部 `verificationFailed(dy: 391~471)`
+  （Vision 持续锁定周期倍数，守卫逐帧拦截，含 157/168 这类重测帧），
+  frame-0174 `dy=149` 亦被拒；输出 326×2312（预期 ~2262± 达标；
+  对照：修复前含 ~1800px 重复的 3935/4010，无记忆守卫版 2732）。
+- **PIL 重复块对比 GREEN**：新增 `scripts/check_duplicate_blocks.py`
+  （行指纹粗筛 + 整窗像素级确认）。40px 与 120px 窗口均未发现重复块。
+  初版 40px 窗口报 12 处命中，逐一核图定性为假重复：深色模式卡片纯黑底色
+  （近黑像素 ~95%）+ 镜像窗口左右边框列（亮像素恒在 x 0–7 / 318–325）；
+  脚本已加左右各 8px 边缘裁剪与近黑带（>90%）跳过，复扫无命中。
+- **`./init.sh` GREEN**：全部 runner 通过，末行 `=== Verification Complete ===`
+  （末组 CapturePermission 16 项全 PASS）。
+- 剩余待办：T05-6 真机复验（镜像窗口实机滚截，确认 083213 同类页面不再出重复），
+  通过后 V1-T05 方可转 done。
