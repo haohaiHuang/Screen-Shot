@@ -1014,6 +1014,23 @@ do {
         ),
         "周期锁定的大步长被验收通道拒绝"
     )
+    // 探针直接断言：最优候选应落在真实位移（14）附近，且误差显著低于周期倍数处
+    if let probe = TranslationMeasurer.periodLockProbe(
+        previous: lockPrevious, current: lockCurrent, dy: 464
+    ) {
+        check(
+            probe.bestError <= probe.baseError * 0.7,
+            "周期锁探针在更小候选上找到显著更优对齐",
+            "err(\(probe.bestDY))=\(String(format: "%.1f", probe.bestError)) vs err(464)=\(String(format: "%.1f", probe.baseError))"
+        )
+        check(
+            abs(probe.bestDY - 14) <= 6,
+            "周期锁探针最优候选落在真实位移附近",
+            "bestDY \(probe.bestDY)，真实 14"
+        )
+    } else {
+        check(false, "周期锁探针未产出结果")
+    }
     // 正例对照：真实大步长滚动（true dy = 400）在更小候选位移上误差都高，
     // 探针找不到更优点，通道必须放行
     let fastPrevious = resampleContent(cropFrame(tall, offsetY: 1000, height: frameHeight), seed: 203)
@@ -1025,6 +1042,32 @@ do {
         ),
         "真实快速滚动的大步长仍被验收通道放行"
     )
+    // 正例探针佐证：快速滚动在更小候选上误差都高，探针不得找到显著更优点
+    if let fastProbe = TranslationMeasurer.periodLockProbe(
+        previous: fastPrevious, current: fastCurrent, dy: 400
+    ) {
+        check(
+            fastProbe.bestError > fastProbe.baseError * 0.7,
+            "真实快速滚动探针找不到显著更优候选",
+            "err(\(fastProbe.bestDY))=\(String(format: "%.1f", fastProbe.bestError)) vs err(400)=\(String(format: "%.1f", fastProbe.baseError))"
+        )
+    } else {
+        check(false, "快速滚动探针未产出结果")
+    }
+    // 重测维持拒绝：真机上拒绝后 lastFrame 不变，Vision 对同一基准往往再次锁定
+    // 同一周期倍数（083213：157/158 帧重测仍报 470），而重测帧对的误差分辨力
+    // 随累计位移退化（错位趋近相邻周期，探针可能放行——真机 159 帧即如此）。
+    // 一旦判锁定，同一基准相近 dy 的重测必须维持拒绝，直到追加成功或基准更换。
+    // 此断言依赖调用顺序：上面的 464 判定先建立锁定记忆；此处 current 取
+    // offset 1364 = 900 + 464 的周期帧——err(464) 落到噪声基线（前置统计放行），
+    // 更小候选上误差都高（探针放行），验证拒绝来自锁定记忆而非探针。
+    let retestCurrent = resampleContent(cropFrame(periodicTall, offsetY: 1364, height: frameHeight), seed: 205)
+    check(
+        !channelProbe.isResampledStream(
+            previous: lockPrevious, current: retestCurrent, dy: 464, m: lockedMeasurement
+        ),
+        "周期锁定后同基准相近 dy 的重测维持拒绝"
+    )
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")
@@ -1032,6 +1075,15 @@ do {
 
 // 可选真机帧重放：STITCH_REPLAY_DIR 指向 SCREENSHOT_DEBUG_DUMP 目录。
 // 示例：STITCH_REPLAY_DIR=~/Desktop/ScreenShot-Debug-HHmmss swift run StitchingTests
+func isRejectionEvent(_ event: StitchEvent) -> Bool {
+    switch event {
+    case .verificationFailed, .unstableContent, .insufficientOverlap, .lowConfidence:
+        return true
+    default:
+        return false
+    }
+}
+
 if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
     print("--- 真机帧重放 ---")
     do {
@@ -1066,12 +1118,11 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
             sourceWidth = sourceWidth ?? image.width
             sourceHeight = sourceHeight ?? image.height
             let event = try replay.appendFrame(image)
-            if interestingEvents.count < 12 {
-                if case .discarded = event {
-                    // 静止/锁零帧不占诊断摘要。
-                } else {
-                    interestingEvents.append("\(url.lastPathComponent): \(event)")
-                }
+            if case .discarded = event {
+                // 静止/锁零帧不占诊断摘要。
+            } else if interestingEvents.count < 12 || isRejectionEvent(event) {
+                // 前 12 个事件之外，拒绝类事件（含周期锁定拦截）始终保留。
+                interestingEvents.append("\(url.lastPathComponent): \(event)")
             }
         }
 

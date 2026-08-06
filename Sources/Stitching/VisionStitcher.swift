@@ -252,6 +252,95 @@ public enum TranslationMeasurer {
         return AlignedErrorStats(mean: total / Double(count), regionMax: regionMax)
     }
 
+    /// 周期锁定探针结果：基准位移与 [1, dy) 内最优候选位移的对齐误差
+    public struct PeriodLockProbe: Sendable {
+        /// measured dy 处的对齐误差
+        public let baseError: Double
+        /// [1, dy) 内误差最小的候选位移
+        public let bestDY: Int
+        /// 最优候选的对齐误差
+        public let bestError: Double
+    }
+
+    /// 周期锁定探针：在 [1, dy) 内扫描候选位移的对齐误差。
+    /// 页面内容以固定周期自相似（门店卡片列表等）时，Vision 可能越过真实小位移
+    /// 锁到周期倍数；此时真实小位移处的对齐误差显著低于周期倍数处
+    /// （真机 083213：err(15~19)≈16~18 vs err(391~470)≈51~53，比值 ~0.3）。
+    /// 真实快速滚动则相反：更小的候选位移上误差都很高，扫描找不到更优点。
+    /// 抽样口径与 alignedErrorStats 相同（中间 80% 列、行/列步长 3、全重叠区）；
+    /// 各候选的重叠高度不同，但比较的是平均误差（与样本数无关），无总量偏差。
+    /// 扫描分三段：小区间密扫（真实 dy 通常 <33，触发的离群 dy 恒 >96）+
+    /// 大区间粗扫（步长 ~dy/16）+ 最优点附近细化（±粗扫步长，步长 2）。
+    public static func periodLockProbe(
+        previous: CGImage,
+        current: CGImage,
+        dy: Int
+    ) -> PeriodLockProbe? {
+        guard dy > 1, dy < previous.height, dy < current.height,
+              previous.width == current.width,
+              previous.height == current.height,
+              let prevData = tightPixels(previous),
+              let currData = tightPixels(current) else { return nil }
+        let width = previous.width, height = previous.height
+        let bpr = width * 4
+        let xStart = width / 10, xEnd = width * 9 / 10
+        guard xEnd > xStart else { return nil }
+
+        // 与 alignedErrorStats 同口径的全重叠平均绝对误差（不分段）
+        func meanError(_ candidate: Int) -> Double? {
+            let overlap = height - candidate
+            guard overlap > 0 else { return nil }
+            var total = 0.0
+            var count = 0
+            for row in stride(from: 0, to: overlap, by: 3) {
+                let prevOffset = (row + candidate) * bpr
+                let currOffset = row * bpr
+                for x in stride(from: xStart, to: xEnd, by: 3) {
+                    let i = x * 4
+                    for ch in 0..<3 {
+                        total += abs(
+                            Double(prevData[prevOffset + i + ch])
+                                - Double(currData[currOffset + i + ch])
+                        )
+                        count += 1
+                    }
+                }
+            }
+            guard count > 0 else { return nil }
+            return total / Double(count)
+        }
+
+        guard let base = meanError(dy) else { return nil }
+        var bestDY = -1
+        var bestError = Double.greatestFiniteMagnitude
+        // 小区间密扫：真实位移通常落在这里（触发阈值 96 远大于近期滚动速度）
+        for candidate in stride(from: 1, through: min(32, dy - 1), by: 2) {
+            if let error = meanError(candidate), error < bestError {
+                bestError = error
+                bestDY = candidate
+            }
+        }
+        // 大区间粗扫
+        let coarseStep = max(8, dy / 16)
+        for candidate in stride(from: 33, to: dy, by: coarseStep) {
+            if let error = meanError(candidate), error < bestError {
+                bestError = error
+                bestDY = candidate
+            }
+        }
+        // 细化：最优点 ±粗扫步长，步长 2
+        guard bestDY > 0 else { return nil }
+        let refineLow = max(1, bestDY - coarseStep)
+        let refineHigh = min(dy - 1, bestDY + coarseStep)
+        for candidate in stride(from: refineLow, through: refineHigh, by: 2) where candidate != bestDY {
+            if let error = meanError(candidate), error < bestError {
+                bestError = error
+                bestDY = candidate
+            }
+        }
+        return PeriodLockProbe(baseError: base, bestDY: bestDY, bestError: bestError)
+    }
+
     /// 实测底部静态边距高度：从帧底向上，统计两帧间逐像素几乎不变的连续行数。
     /// 背景：Arc 系浏览器等窗口的 webview 是内嵌卡片，窗口底部有一圈不随内容滚动的
     /// 静态边距/圆角；若把「帧底部 dy 行」当新内容，静态边距会被反复拼进长图（横纹），
@@ -485,11 +574,34 @@ public final class VisionStitcher {
     public var resampledStreamMinConfidence: Float = 0.9
     public var resampledStreamMaxMeanError = 60.0
     public var resampledStreamUniformity = 1.5
+    /// 周期锁定探针（真机 083213 根因）：页面内容以固定周期自相似（门店卡片
+    /// 列表等）时，Vision 可能越过真实小位移锁到周期倍数（真实 dy≈5~17 报
+    /// 391~470，confidence 1.0），且周期内容在错误对齐下误差同样有界且均匀，
+    /// 上述统计口径无法区分。仅对「离群大步长」触发：dy 超过绝对阈值与近期
+    /// 追加速度中位数倍数中的较大者；扫描 [1, dy) 候选位移，最优候选误差
+    /// ≤ periodLockErrorRatio × dy 处误差时判为周期锁定并拒绝追加。
+    /// 真实快速滚动在更小候选上误差都高，探针找不到更优点，照常放行。
+    public var rejectsPeriodLock = true
+    public var periodLockMinStep = 96
+    public var periodLockSpeedFactor = 4.0
+    public var periodLockErrorRatio = 0.7
+    /// 锁定记忆的重测容差：判锁定后，同一配准基准、dy 漂移在该值以内的重测
+    /// 直接维持拒绝（真机 083213：Vision 对同一基准连续重测报 470/414，漂移 ≤1）
+    public var periodLockRetestTolerance = 24
 
     /// 持续动态区域检测器；帧尺寸变化（几何锁定裁边等）时按新尺寸重建
     private var dynamicTracker: DynamicRegionTracker?
     private var trackerWidth = 0
     private var trackerHeight = 0
+
+    /// 近期成功追加的 newPixels（最多保留 8 次），供周期锁探针估计近期滚动速度
+    private var recentAppendedPixels: [Int] = []
+    /// 最近一次周期锁定记录（配准基准帧引用 + 锁定 dy）。拒绝后基准不变，
+    /// Vision 对同一基准往往再次锁定同一周期倍数（083213：157/158 帧重测仍报
+    /// 470），而重测帧对的误差分辨力随累计位移退化（错位趋近相邻周期，159 帧
+    /// 探针放行）；记录后对同基准相近 dy 的重测直接维持拒绝。
+    /// 追加成功或 reset 时清除。
+    private var lastPeriodLock: (reference: ObjectIdentifier, dy: Int)?
 
     private var lastFrame: CGImage?
     /// 固定区域把全帧配准锁零时使用的近邻参考；与最后一次成功追加帧分离，
@@ -679,6 +791,13 @@ public final class VisionStitcher {
         // 校验失败对往往正是动态内容导致的，恰好是检测器最需要学习的样本。
         var tracker = ensureDynamicTracker(width: current.width, height: current.height)
         tracker?.recordAlignedOverlap(previous: previous, current: current, dy: newPixels)
+        // 周期锁定守卫（083213）：页面内容以固定周期自相似时，Vision 可能越过真实
+        // 小位移锁到周期倍数。拒绝后 lastFrame 不更新，下一帧与同一基准重测——
+        // 周期内容使 Vision 往往再次锁定同一倍数，且此时逐像素校验可能恰好通过
+        // （真机 157/168 帧），故守卫必须独立于校验/重采样通道先行拦截所有追加路径。
+        if isPeriodLocked(previous: previous, current: current, dy: newPixels) {
+            return .verificationFailed(dy: m.dy)
+        }
         if let tracker {
             dynamicTracker = tracker
             let unstable = tracker.frozenFraction > maxDynamicFraction
@@ -727,6 +846,13 @@ public final class VisionStitcher {
         cumulativeShift = proposedCumulative
         lastFrame = current
         motionReferenceFrame = current
+        // 记录近期追加速度（周期锁探针的离群判定基准），只保留最近 8 次
+        recentAppendedPixels.append(newPixels)
+        if recentAppendedPixels.count > 8 {
+            recentAppendedPixels.removeFirst()
+        }
+        // 追加成功 = 基准前进、画面恢复可信，清除周期锁定记忆
+        lastPeriodLock = nil
         segmentCount += 1
         return .appended(newPixels: newPixels, confidence: m.confidence)
     }
@@ -765,6 +891,8 @@ public final class VisionStitcher {
         dynamicTracker = nil
         trackerWidth = 0
         trackerHeight = 0
+        recentAppendedPixels = []
+        lastPeriodLock = nil
     }
 
     private func measureWithBottomCompensation(previous: CGImage, current: CGImage) throws -> ShiftMeasurement {
@@ -829,7 +957,44 @@ public final class VisionStitcher {
               stats.regionMax <= stats.mean * resampledStreamUniformity else {
             return false
         }
+        // 周期锁定探测（083213）：上述统计放行后才触发，且仅针对离群大步长。
+        // 锁定帧在更小候选位移上误差显著更低（真机比值 ~0.3 ≤ 0.7）；
+        // 真实快速滚动在更小候选上误差都高，探针找不到更优点，不拦截。
+        if isPeriodLocked(previous: previous, current: current, dy: dy) {
+            return false
+        }
         return true
+    }
+
+    /// 周期锁定判定：离群大步长 + [1, dy) 内存在误差显著更低（≤0.7×）的候选位移。
+    /// 供 appendFrame 守卫（拦截所有追加路径）与重采样通道（判定完整性）共用。
+    /// 已记录的锁定对同基准相近 dy 的重测直接维持拒绝（重测帧对误差分辨力退化）。
+    private func isPeriodLocked(previous: CGImage, current: CGImage, dy: Int) -> Bool {
+        guard rejectsPeriodLock, isPeriodLockSuspect(dy: dy) else { return false }
+        if let lock = lastPeriodLock,
+           lock.reference == ObjectIdentifier(previous),
+           abs(lock.dy - dy) <= periodLockRetestTolerance {
+            return true
+        }
+        guard let probe = TranslationMeasurer.periodLockProbe(
+            previous: previous, current: current, dy: dy
+        ), probe.bestError <= probe.baseError * periodLockErrorRatio else {
+            return false
+        }
+        lastPeriodLock = (ObjectIdentifier(previous), dy)
+        return true
+    }
+
+    /// 离群大步长判定：dy 超过绝对阈值与近期追加速度中位数倍数中的较大者。
+    /// 会话初期样本不足（<4 次追加）时只用绝对阈值，避免早期中位数失真。
+    private func isPeriodLockSuspect(dy: Int) -> Bool {
+        let recent = recentAppendedPixels.suffix(8)
+        guard recent.count >= 4 else {
+            return dy > periodLockMinStep
+        }
+        let sorted = recent.sorted()
+        let median = Double(sorted[sorted.count / 2])
+        return Double(dy) > max(Double(periodLockMinStep), periodLockSpeedFactor * median)
     }
 
     private func measureWithMovingContentFallback(
