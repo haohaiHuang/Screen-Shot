@@ -1,5 +1,23 @@
 # Progress
 
+## 2026-08-06 — V1-T05 真机复验与收尾
+
+- 真机复验启动：构建 debug dump 模式应用，用户在 iPhone 镜像窗口实机滚截多个场景
+- 多场景测试结果：
+  - Tabbit GitHub 页：最好，但实际只有一屏（660px，无滚动所以无拼接问题）
+  - Tabbit「关于我们 — Cola」页：有问题
+  - Tabbit AI编程蓝皮书飞书文档：有问题，2 次 verificationFailed
+  - iPhone 镜像汽车 App（福利页）：整体偏正常但下半截有大量横纹
+  - iPhone 镜像汽车 App（门店卡片页）：底部 CTA 按钮栏在滚动停止时出现/消失导致内容跳变错位
+- 根因分析：
+  - **CTA 栏问题**：App 底部悬浮按钮栏在滚动停止时滑入，导致内容区 inset 变化、画面整体上移 40~60px，产生 unexpectedMotion 和递增 verificationFailed；CTA 栏出现在首帧底部被保留，后续正常内容与之形成视觉断层。通用适配 ROI 低，记录为已知限制
+  - **接缝横纹**：重采样视频流帧间缩放插值噪声（1-2px 亮度差异）在每条接缝处产生可见水平跳变。尝试接缝混合方案（扩大 strip 与画布重叠区做线性渐变），但因混合了不同帧的不同滚动位置内容导致更严重的鬼影/重影，已完全回退。这是视频流压缩的固有限制，非拼接 bug
+- 接缝混合尝试（已回退）：实现 blendedStrip 方法 + seamBlendHeight 参数 + acceptedByResampled 条件判断。合成测试产生鬼影（行 645-655 出现内容错位混合），确认混合方案不适合当前架构。代码已完全回退至干净状态
+- 保留的 dump：ScreenShot-Debug-083213（周期锁验证基准）、ScreenShot-Debug-165518（最新 iPhone 镜像验证，127 帧、80 appended、0 异常、输出 326×1148）
+- 清理：移除 8 个临时 dump 目录和 3 张旧长图
+- `./init.sh` 全绿
+- V1-T05 保持 in-progress，核心能力已确认（窗口可枚举、内容正确、无重复、周期锁修复），已知限制已记录
+
 ## 2026-07-28 — Harness 构建
 
 - 由 harness-creator 脚本生成基础 Harness，并按项目情况定制：

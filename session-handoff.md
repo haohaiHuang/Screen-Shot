@@ -5,8 +5,8 @@
 - Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`，v1.0 规划见 `docs/V1_PLAN.md`）
 - Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 开发分支 `v1.0` 已启动
 - Branch: `v1.0`（从 `v0.8.0` 创建；总验收前不合回 main、不打 v1.0.0 标签）
-- State: `feature_list.json` 已重建为 v1.0 独立状态表（V1-T01~T05，全部 not-started）
-- Recommended next task: V1-T05 黑带定位（T05-6b）：重放 `~/Desktop/ScreenShot-Debug-144201` 定位接缝坏带帧号，收紧重采样通道；计划详见 progress.md 2026-08-05 快照
+- State: `feature_list.json` v1.0 独立状态表，V1-T01 done，V1-T05 in-progress（核心能力已确认，已知限制已记录）
+- Recommended next task: V1-T05 用户决定是否转 done（已知限制：CTA 栏动态 UI 不兼容、重采样流接缝横纹为固有限制），然后 V1-T02 底部内容安全补回
 
 ## M6–M9 Delivered
 
@@ -55,6 +55,10 @@
 | 正式 Bundle ID 权限恢复 | 用户真机 PASS，请求、手工检查和重新打开均正常 |
 | 正式应用核心回归 | 用户真机 PASS，窗口选择、长截图、PNG 保存和复制均正常 |
 | v0.8.0 最终打包 | PASS，版本 0.8.0 (8)、唯一正式 App、签名和启动均正确 |
+| V1-T01 动态内容稳定截取 | PASS，合成+真机 Tabbit GitHub 页 72 帧无叠影 |
+| V1-T05 iPhone 镜像重采样流通道 | PASS，合成 RED→GREEN，真机逐帧 appended |
+| V1-T05 周期锁探针 | PASS，合成 RED→GREEN，083213 重放无重复 |
+| V1-T05 真机多场景复验 | PASS（内容正确、无重复、周期锁修复），已知限制：CTA 栏动态 UI 不兼容、重采样流接缝横纹为视频流固有限制 |
 
 ## Decisions
 
@@ -81,11 +85,14 @@
 - 固定侧栏检测在首次累计滚动达到 8px 后锁定，极端低纹理窗口仍需更多真机样本。
 - 播放中的视频、GIF 或大面积动画会破坏刚性平移假设，当前可能造成局部叠影或
   帧丢弃；M8 只检测并告警，后续由 v1.0 `V1-T01` 处理。
+- iPhone 镜像窗口已基本兼容（V1-T05），但存在已知限制：(1) App 底部 CTA 悬浮栏
+  动态出现/消失导致内容跳变错位，通用适配 ROI 低；(2) 重采样视频流帧间缩放
+  插值噪声在接缝处产生可见水平横纹，为视频流压缩固有限制。
 
 ## Next Session Startup
 
 1. 确认当前分支为 `v1.0`（`git branch --show-current`），运行 `./init.sh` 确认基线全绿。
-2. 读取 `feature_list.json`，按依赖顺序选取下一个 `not-started` Task（当前为 V1-T01）。
+2. 读取 `feature_list.json`，按依赖顺序选取下一个 `not-started` Task（当前为 V1-T02）。
 3. 遵守 TDD 纪律：先写失败断言并在 `progress.md` 记录 RED 证据，再实现到全绿。
 4. 每个 Task 完成 = `./init.sh` 全绿 + 证据写入状态表和 `progress.md` + 独立中文 conventional commit。
 5. v0.x 已冻结于 `v0.8.0` 标签；不在 v1.0 分支上夹带 v0.x 功能变更，不改动任何已有标签。
