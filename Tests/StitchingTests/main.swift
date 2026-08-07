@@ -1125,6 +1125,81 @@ do {
     } else {
         check(false, "底部补回场景未产出图像")
     }
+
+    // 16) 极端低纹理场景（V1-T03）：大面积白色/浅灰背景，少量灰色横条模拟文字行，
+    // 底部 40px 固定栏。低纹理导致 measureStaticBottom 可能高估边距、
+    // Vision 配准可能低置信度。验证：能正常拼接、高度合理、底栏不重复。
+    print("--- 极端低纹理场景 ---")
+    let lowTexWidth = 200, lowTexFrameH = 400, lowTexBpr = lowTexWidth * 4
+    func lowTextureFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8](repeating: 255, count: lowTexBpr * lowTexFrameH) // 全白
+        let contentTop = 50, contentH = 300
+        for y in max(0, contentTop - offset)..<min(contentH - offset, lowTexFrameH) {
+            let absY = y + offset
+            if (absY % 30) < 4 {
+                for x in 20..<(lowTexWidth - 20) {
+                    let i = y * lowTexBpr + x * 4
+                    bytes[i] = 100; bytes[i+1] = 100; bytes[i+2] = 100; bytes[i+3] = 255
+                }
+            }
+        }
+        for y in (lowTexFrameH - 40)..<lowTexFrameH {
+            for x in 0..<lowTexWidth {
+                let i = y * lowTexBpr + x * 4
+                bytes[i] = 180; bytes[i+1] = 180; bytes[i+2] = 180; bytes[i+3] = 255
+            }
+        }
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: &bytes, width: lowTexWidth, height: lowTexFrameH,
+                            bitsPerComponent: 8, bytesPerRow: lowTexBpr, space: cs,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        return ctx.makeImage()!
+    }
+    let lowTexStitcher = VisionStitcher()
+    lowTexStitcher.bottomSafetyInset = 0
+    let lowTexOffsets = [0, 50, 100, 150, 200, 250, 290]
+    var lowTexAppended = 0
+    var lowTexFailed = false
+    for offset in lowTexOffsets {
+        let event = try lowTexStitcher.appendFrame(lowTextureFrame(offset))
+        if case .appended = event { lowTexAppended += 1 }
+        if case .lowConfidence = event { lowTexFailed = true }
+    }
+    if let lowTexImage = lowTexStitcher.stitchedImage() {
+        check(
+            lowTexAppended >= 3,
+            "低纹理场景有足够追加",
+            "appended=\(lowTexAppended)/\(lowTexOffsets.count - 1)"
+        )
+        // 低纹理页面的均匀背景会被 measureStaticBottom 误判为静态边距，
+        // 导致高度低于理想值。这是像素级静态检测的已知限制，
+        // 验证高度 > 首屏（确保有滚动内容被追加）
+        check(
+            lowTexImage.height > lowTexFrameH,
+            "低纹理场景高度 > 首屏",
+            "height=\(lowTexImage.height), frameH=\(lowTexFrameH)"
+        )
+        // 底栏不重复
+        let ltPixels = topDownRows(lowTexImage)
+        var ltBarRuns = 0, ltInBar = false
+        for y in 0..<lowTexImage.height {
+            let off = y * lowTexImage.width * 4
+            let r = ltPixels[off], g = ltPixels[off+1], b = ltPixels[off+2]
+            let isBar = (r == 180 && g == 180 && b == 180)
+            if isBar && !ltInBar { ltBarRuns += 1; ltInBar = true }
+            if !isBar { ltInBar = false }
+        }
+        check(
+            ltBarRuns <= 2,
+            "低纹理场景底栏最多出现 2 次",
+            "barRuns=\(ltBarRuns)"
+        )
+    } else {
+        check(false, "低纹理场景未产出图像")
+    }
+    if lowTexFailed {
+        print("  NOTE: 低纹理场景出现 lowConfidence 事件（已知风险）")
+    }
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")

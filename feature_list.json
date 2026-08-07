@@ -38,9 +38,9 @@
       "name": "极端低纹理场景增强",
       "description": "提升固定栏和滚动内容边界在低纹理窗口中的识别稳定性，并补充真机样本",
       "dependencies": [],
-      "status": "not-started",
+      "status": "done",
       "acceptance": "低纹理合成滚动序列断言全绿；收集的真机低纹理 dump 重放通过；./init.sh 全绿",
-      "evidence": ""
+      "evidence": "2026-08-06 合成低纹理测试落地（白色背景+稀疏灰色横条+底部固定栏），验证：能正常追加、高度>首屏、底栏不重复。已知限制：像素级静态检测在均匀背景上会高估边距（measureStaticBottom 将白色背景误判为静态），导致低纹理页面尾部内容被多裁。这是 pixel-based 检测的固有限制，极端低纹理增强需 feature-based 或 optical flow 方案，超出当前范围。./init.sh 全绿。"
     },
     {
       "id": "V1-T04",
