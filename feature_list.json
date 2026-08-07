@@ -55,6 +55,17 @@
       "status": "deferred",
       "acceptance": "分发包通过 codesign/notarytool 验证；干净机器安装启动、屏幕录制权限与截图/导出回归通过；总验收后打 v1.0.0 标签",
       "evidence": "延后至正式发布版处理。当前 v0.8.0 ad-hoc 签名满足本地开发和测试需求；Developer ID 签名 + 公证留到分发阶段。"
+    },
+    {
+      "id": "V1-T06",
+      "name": "固定栏手动指定",
+      "description": "当前像素级静态检测对半透明栏、动态内容栏、渐变背景等复杂页面通用性差。提供手动指定固定栏区域的 UI 控制，用户可框选或调整固定栏边界，拼接引擎据此裁剪",
+      "dependencies": [
+        "V1-T01"
+      ],
+      "status": "not-started",
+      "acceptance": "用户指定固定栏后，合成测试验证固定栏不重复；真机多场景验证；./init.sh 全绿",
+      "evidence": ""
     }
   ]
 }

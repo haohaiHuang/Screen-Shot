@@ -18,6 +18,14 @@
 - `./init.sh` 全绿
 - V1-T05 保持 in-progress，核心能力已确认（窗口可枚举、内容正确、无重复、周期锁修复），已知限制已记录
 
+### V1-T06 固定栏手动指定（规划）
+
+- 用户反馈：当前固定栏检测（像素级静态）对半透明栏、动态内容栏、渐变背景等
+  复杂页面通用性差，只有简单页面稳定
+- 方案：v1.x 加入手动指定 UI，用户可框选/调整固定栏边界
+- 特征级检测、运动流分析、UI 元素分类列入 v2.x 方向
+- 已更新 docs/V1_PLAN.md、docs/PLAN.md、feature_list.json
+
 ### V1-T02 底部内容安全补回完成
 
 - 实现 `recoverBottomContent()`：捕获结束时用最后两帧（`lastCapturedFrame` + `lastFrame`）

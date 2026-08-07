@@ -5,8 +5,8 @@
 - Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`，v1.0 规划见 `docs/V1_PLAN.md`）
 - Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 开发分支 `v1.0` 已启动
 - Branch: `v1.0`（从 `v0.8.0` 创建；总验收前不合回 main、不打 v1.0.0 标签）
-- State: `feature_list.json` v1.0 独立状态表，V1-T01 done，V1-T05 in-progress（核心能力已确认，已知限制已记录）
-- Recommended next task: V1-T03 极端低纹理场景增强
+- State: `feature_list.json` v1.0 独立状态表，V1-T01/T05/T02/T03 done，V1-T04 deferred，V1-T06 not-started（核心能力已确认，已知限制已记录）
+- Recommended next task: V1-T06 固定栏手动指定（v1.x 后续）
 
 ## M6–M9 Delivered
 
