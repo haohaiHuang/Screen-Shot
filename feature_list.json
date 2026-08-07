@@ -52,9 +52,9 @@
         "V1-T03",
         "V1-T05"
       ],
-      "status": "not-started",
+      "status": "deferred",
       "acceptance": "分发包通过 codesign/notarytool 验证；干净机器安装启动、屏幕录制权限与截图/导出回归通过；总验收后打 v1.0.0 标签",
-      "evidence": ""
+      "evidence": "延后至正式发布版处理。当前 v0.8.0 ad-hoc 签名满足本地开发和测试需求；Developer ID 签名 + 公证留到分发阶段。"
     }
   ]
 }
