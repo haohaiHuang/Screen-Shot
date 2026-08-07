@@ -6,7 +6,7 @@
 - Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 开发分支 `v1.0` 已启动
 - Branch: `v1.0`（从 `v0.8.0` 创建；总验收前不合回 main、不打 v1.0.0 标签）
 - State: `feature_list.json` v1.0 独立状态表，V1-T01 done，V1-T05 in-progress（核心能力已确认，已知限制已记录）
-- Recommended next task: V1-T05 用户决定是否转 done（已知限制：CTA 栏动态 UI 不兼容、重采样流接缝横纹为固有限制），然后 V1-T02 底部内容安全补回
+- Recommended next task: V1-T03 极端低纹理场景增强
 
 ## M6–M9 Delivered
 

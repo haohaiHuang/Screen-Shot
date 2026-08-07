@@ -604,6 +604,8 @@ public final class VisionStitcher {
     private var lastPeriodLock: (reference: ObjectIdentifier, dy: Int)?
 
     private var lastFrame: CGImage?
+    /// 最近一次送入的帧（含裁边），用于结束时底部内容补回
+    private var lastCapturedFrame: CGImage?
     /// 固定区域把全帧配准锁零时使用的近邻参考；与最后一次成功追加帧分离，
     /// 既能跟上静止期间的动态内容，也不会丢失小位移累计。
     private var motionReferenceFrame: CGImage?
@@ -665,6 +667,7 @@ public final class VisionStitcher {
             }
             current = cropped
         }
+        lastCapturedFrame = current
 
         var registration = try measureWithMovingContentFallback(
             previous: previous,
@@ -859,10 +862,83 @@ public final class VisionStitcher {
 
     /// 当前拼出的长图（无任何帧时为 nil）。一次性拷贝，长图时开销大，仅结束时调用
     public func stitchedImage() -> CGImage? {
+        recoverBottomContent()
         guard let stitched = cropUsed(from: canvas, capacity: capacity, used: usedHeight) else {
             return nil
         }
         return composeWithStaticSides(stitched) ?? stitched
+    }
+
+    /// 底部安全区内容补回：捕获期间 bottomSafetyInset 排除了页面尾部可能的浮动元素，
+    /// 但也牺牲了真实内容。结束时用最后一帧检测：若底部区域在多帧间稳定（无浮动元素），
+    /// 则把被安全区排除的稳定内容补回长图。
+    private func recoverBottomContent() {
+        guard bottomSafetyInset > 0, geometryLocked,
+              let lastCapturedFrame,
+              let previousFrame = lastFrame,
+              usedHeight > 0 else { return }
+        let frameHeight = lastCapturedFrame.height
+        guard frameHeight == previousFrame.height else { return }
+
+        // 用最后两帧测量实际静态底栏高度（不含安全区）
+        let measured = TranslationMeasurer.measureStaticBottom(
+            previous: previousFrame,
+            current: lastCapturedFrame,
+            maxHeight: frameHeight / 4
+        )
+        let currentExcluded = min(measured + bottomSafetyInset, frameHeight / 4)
+        let neededExcluded = min(measured, frameHeight / 4)
+        let recoveryHeight = currentExcluded - neededExcluded
+        guard recoveryHeight > 0 else { return }
+
+        // 验证底部区域稳定：比较最后两帧的底部区域像素差异
+        // 若差异过大（存在浮动元素），放弃补回
+        let verifyHeight = min(recoveryHeight, 16)
+        let verifyY = frameHeight - currentExcluded
+        guard verifyY >= 0,
+              verifyY + verifyHeight <= frameHeight,
+              let prevStrip = previousFrame.cropping(to: CGRect(
+                  x: cropLeft, y: verifyY,
+                  width: previousFrame.width - cropLeft - cropRight,
+                  height: verifyHeight
+              )),
+              let currStrip = lastCapturedFrame.cropping(to: CGRect(
+                  x: cropLeft, y: verifyY,
+                  width: lastCapturedFrame.width - cropLeft - cropRight,
+                  height: verifyHeight
+              )),
+              let prevPixels = TranslationMeasurer.tightPixels(prevStrip),
+              let currPixels = TranslationMeasurer.tightPixels(currStrip) else { return }
+
+        var totalDiff = 0.0
+        var count = 0
+        let bpr = verifyHeight > 0 ? (lastCapturedFrame.width - cropLeft - cropRight) * 4 : 0
+        for row in 0..<verifyHeight {
+            for x in stride(from: 0, to: bpr, by: 4) {
+                let i = row * bpr + x
+                for ch in 0..<3 {
+                    totalDiff += abs(Double(prevPixels[i + ch]) - Double(currPixels[i + ch]))
+                    count += 1
+                }
+            }
+        }
+        guard count > 0 else { return }
+        let meanDiff = totalDiff / Double(count)
+        // 容差8：静止帧间流噪声约1-2px，浮动元素差异>20px
+        guard meanDiff <= 8.0 else { return }
+
+        // 底部稳定，补回被安全区排除的内容
+        let recoveryTop = frameHeight - currentExcluded
+        guard let recoveryStrip = lastCapturedFrame.cropping(to: CGRect(
+            x: cropLeft, y: recoveryTop,
+            width: lastCapturedFrame.width - cropLeft - cropRight,
+            height: recoveryHeight
+        )) else { return }
+
+        growIfNeeded(additionalHeight: recoveryHeight)
+        appendStrip(recoveryStrip)
+        usedHeight += recoveryHeight
+        previewUsed += previewHeight(for: recoveryHeight)
     }
 
     /// 小尺寸预览图（廉价，可随帧刷新）
@@ -873,6 +949,7 @@ public final class VisionStitcher {
     public func reset() {
         lastFrame = nil
         motionReferenceFrame = nil
+        lastCapturedFrame = nil
         canvas = nil
         previewCanvas = nil
         capacity = 0

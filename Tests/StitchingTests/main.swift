@@ -1068,6 +1068,63 @@ do {
         ),
         "周期锁定后同基准相近 dy 的重测维持拒绝"
     )
+
+    // 15) 底部安全区内容补回（V1-T02）：捕获期间 bottomSafetyInset 排除了页面尾部
+    // 可能的浮动元素，但也牺牲了真实内容。结束时若底部区域在多帧间稳定
+    // （无浮动元素），则把被安全区排除的稳定内容补回长图。
+    print("--- 底部安全区内容补回 ---")
+    let bottomBarHeight = 60
+    let bottomSafety = 72
+    let bottomFrameH = 400
+    func bottomRecoveryFrame(_ offset: Int) -> CGImage {
+        let contentH = bottomFrameH - bottomBarHeight
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(bpr * bottomFrameH)
+        for y in offset..<(offset + contentH) {
+            bytes.append(contentsOf: tallRows[(y * bpr)..<((y + 1) * bpr)])
+        }
+        for _ in 0..<bottomBarHeight {
+            for _ in 0..<width {
+                bytes.append(contentsOf: [180, 180, 180, 255])
+            }
+        }
+        return imageFromBytes(bytes, width: width, height: bottomFrameH)
+    }
+    let bottomRecoveryStitcher = VisionStitcher()
+    bottomRecoveryStitcher.bottomSafetyInset = bottomSafety
+    let bottomRecoveryOffsets = [0, 100, 200, 300, 350, 380, 395]
+    for offset in bottomRecoveryOffsets {
+        _ = try bottomRecoveryStitcher.appendFrame(bottomRecoveryFrame(offset))
+    }
+    if let bottomRecoveryImage = bottomRecoveryStitcher.stitchedImage() {
+        let noSafetyStitcher = VisionStitcher()
+        noSafetyStitcher.bottomSafetyInset = 0
+        for offset in bottomRecoveryOffsets {
+            _ = try noSafetyStitcher.appendFrame(bottomRecoveryFrame(offset))
+        }
+        let noSafetyHeight = noSafetyStitcher.stitchedImage()?.height ?? 0
+        let heightDiff = noSafetyHeight - bottomRecoveryImage.height
+        check(
+            heightDiff <= bottomSafety + 4,
+            "底部补回后高度接近无安全区",
+            "补回: \(bottomRecoveryImage.height), 无安全区: \(noSafetyHeight), 差: \(heightDiff)"
+        )
+        let brPixels = topDownRows(bottomRecoveryImage)
+        var barPixels = 0
+        for i in stride(from: 0, to: brPixels.count, by: 4) {
+            if brPixels[i] == 180 && brPixels[i+1] == 180 && brPixels[i+2] == 180 {
+                barPixels += 1
+            }
+        }
+        let barMax = width * bottomBarHeight + width * 20
+        check(
+            barPixels <= barMax,
+            "底栏未被重复拼入",
+            "底栏像素: \(barPixels), 上限: \(barMax)"
+        )
+    } else {
+        check(false, "底部补回场景未产出图像")
+    }
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")

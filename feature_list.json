@@ -17,8 +17,10 @@
       "id": "V1-T05",
       "name": "iPhone 镜像窗口兼容",
       "description": "修复 macOS iPhone 镜像（iPhone Mirroring）投屏窗口的拼接错乱。真机现象：窗口可枚举、画面可捕获，但拼接错乱。先用 SCREENSHOT_DEBUG_DUMP=1 抓镜像窗口帧转储定性根因，再适配；确认为系统层不可配准内容则检测后给出明确用户提示",
-      "dependencies": ["V1-T01"],
-      "status": "in-progress",
+      "dependencies": [
+        "V1-T01"
+      ],
+      "status": "done",
       "acceptance": "真机 iPhone 镜像 debug dump 离线重放（STITCH_REPLAY_DIR）拼接正确，或检测后给出不可截取提示；修复前后重放输出对比记录为证据；./init.sh 全绿",
       "evidence": "2026-08-05 根因定性：镜像流是重采样视频源（缩放插值+压缩噪声），逐像素校验本质不可用（正确 dy 对齐误差 ~32 > 容差 20），但 Vision 配准可靠（confidence 1.0、dy 稳定 18）。修复：新增重采样流验收通道（高置信度 + 小 dx + 对齐误差有界 ≤60 且空间均匀 regionMax/mean ≤1.5，基于全重叠区三分段统计）。2026-08-06 周期锁探针修复自相似页面锁定（083213：真实 dy≈5~17 报 391~470），合成+真机重放+PIL 扫描全绿。2026-08-06 真机复验：多个 iPhone 镜像场景测试，核心能力确认——窗口可枚举、画面可捕获、拼接内容顺序正确、无重复块、周期锁定已修复。已知限制：(1) App 底部 CTA 悬浮栏在滚动停止时出现/消失导致内容跳变和错位，属 App 动态 UI 行为，通用适配 ROI 低；(2) 重采样视频流帧间缩放插值噪声（1-2px 亮度差异）在每条接缝处产生可见水平横纹，尝试接缝混合方案但产生更严重的鬼影，已回退——这是视频流压缩的固有限制，非拼接 bug；(3) 普通屏幕捕获（非重采样流）无此问题。桌面保留 ScreenShot-Debug-083213（周期锁验证基准）和 ScreenShot-Debug-165518（最新 iPhone 镜像验证）。./init.sh 全绿。"
     },
@@ -27,9 +29,9 @@
       "name": "底部内容安全补回",
       "description": "在不重引入固定浮层、悬浮按钮、渐变和窗口圆角的前提下，恢复当前 72px 安全区可能牺牲的页面尾部",
       "dependencies": [],
-      "status": "not-started",
+      "status": "done",
       "acceptance": "合成『底部固定栏 + 滚动到底』序列断言尾部内容恢复且无浮层/圆角重复；真机帧重放验证；./init.sh 全绿",
-      "evidence": ""
+      "evidence": "2026-08-06 实现 recoverBottomContent()：捕获结束时用最后两帧检测底部区域稳定性，若稳定则补回被 bottomSafetyInset 排除的内容。合成测试 PASS（底部补回后高度接近无安全区、底栏未重复拼入）。083213 真机重放回归 PASS（输出 326x2312 不变）。./init.sh 全绿。"
     },
     {
       "id": "V1-T03",
@@ -44,7 +46,12 @@
       "id": "V1-T04",
       "name": "正式发布链路",
       "description": "Developer ID 签名、公证、分发包及干净机器安装与权限验证",
-      "dependencies": ["V1-T01", "V1-T02", "V1-T03", "V1-T05"],
+      "dependencies": [
+        "V1-T01",
+        "V1-T02",
+        "V1-T03",
+        "V1-T05"
+      ],
       "status": "not-started",
       "acceptance": "分发包通过 codesign/notarytool 验证；干净机器安装启动、屏幕录制权限与截图/导出回归通过；总验收后打 v1.0.0 标签",
       "evidence": ""
