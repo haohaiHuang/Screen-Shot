@@ -29,7 +29,7 @@
 |---|---|---|
 | V1-T06 | 固定栏手动指定 | 当前像素级静态检测对半透明栏、动态内容栏、渐变背景等复杂页面通用性差。提供手动指定固定栏区域的 UI 控制，用户可框选或调整固定栏边界，拼接引擎据此裁剪 |
 
-### V1-T06 范围说明
+### V1-T06 作业计划
 
 **问题**：`measureStaticSides` / `measureStaticBottom` 基于像素级静态假设，对以下场景失效：
 - 半透明/毛玻璃栏（像素值随背后内容变化）
@@ -37,14 +37,67 @@
 - 渐变背景（压缩噪声导致像素微变）
 - hover 效果、嵌套滚动区
 
-**方案**：
-1. 捕获开始前或捕获中，提供 UI 让用户指定固定栏区域（顶部/底部/左侧/右侧）
-2. 用户可拖拽调整边界，实时预览裁剪效果
-3. 拼接引擎优先使用用户指定的边界，自动检测作为 fallback
-4. 用户指定的区域在预览中以半透明遮罩可视化
+**目标**：用户可通过 UI 手动指定固定栏区域，拼接引擎优先使用用户指定的边界。
+
+#### 阶段一：数据层（VisionStitcher）
+
+1. VisionStitcher 新增 `userDefinedInsets: UIEdgeInsets?` 属性
+   - `topInset`: 用户指定的顶部固定栏高度（像素）
+   - `bottomInset`: 用户指定的底部固定栏高度
+   - `leftInset`: 用户指定的左侧固定栏宽度
+   - `rightInset`: 用户指定的右侧固定栏宽度
+   - `nil` 表示未指定，回退到自动检测
+
+2. 修改 `appendFrame` 中的裁剪逻辑：
+   - 若 `userDefinedInsets` 非 nil，跳过 `measureStaticSides` / `measureStaticBottom`
+   - 直接使用用户指定的 inset 裁剪
+   - 保留 `effectiveBottomInset` 中的 `bottomSafetyInset` 逻辑（用户 inset + 安全区）
+
+3. 修改几何锁定逻辑：
+   - 若 `userDefinedInsets` 非 nil，跳过自动侧栏检测
+   - 直接用用户指定的 left/right inset 裁剪首帧
+
+#### 阶段二：UI 层（SwiftUI）
+
+1. 捕获预览页新增「调整固定栏」按钮
+   - 点击后进入编辑模式
+   - 四边显示可拖拽的调整手柄（半透明遮罩可视化）
+
+2. 拖拽交互：
+   - 顶部/底部：垂直拖拽，调整 inset 高度
+   - 左侧/右侧：水平拖拽，调整 inset 宽度
+   - 实时预览裁剪区域（半透明蓝色遮罩）
+   - 显示当前 inset 数值（像素）
+
+3. 确认/取消：
+   - 确认：将 inset 传递给 VisionStitcher
+   - 取消：恢复自动检测
+
+4. 数据流：
+   ```
+   CaptureSessionView (UI)
+     → userTopInset / userBottomInset / userLeftInset / userRightInset (@Published)
+     → StitchSession.setUserInsets(top:bottom:left:right:)
+     → VisionStitcher.userDefinedInsets = UIEdgeInsets(...)
+   ```
+
+#### 阶段三：测试
+
+1. 合成测试：
+   - 创建含固定侧栏的合成序列
+   - 用户指定 left inset = 侧栏宽度
+   - 验证：侧栏不重复、内容完整
+
+2. 回退测试：
+   - 不指定 inset 时，自动检测正常工作
+
+3. 真机验证：
+   - 多栏页面（如 Tabbit 多栏阅读器）
+   - 半透明栏页面
+   - iPhone 镜像窗口
 
 **依赖**：V1-T01（动态区域检测已落地）
-**验收**：用户指定固定栏后，合成测试验证固定栏不重复；真机多场景验证；./init.sh 全绿
+**验收**：1) UI 拖拽调整并预览；2) 指定后固定栏不重复；3) 未指定时自动检测正常；4) ./init.sh 全绿
 
 ## 非阻塞候选能力
 
