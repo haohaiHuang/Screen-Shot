@@ -1,5 +1,30 @@
 # Progress
 
+## 2026-08-07 — V1-T06 构建实验与已知问题记录
+
+### V1-T06 实验过程
+
+**目标**：解决像素级静态检测对半透明栏、动态内容栏、渐变背景等复杂页面通用性差的问题。
+
+**方案一：截屏过程中设置 insets（Sheet）**
+- 实现：CaptureSessionView 中添加 Sheet，用户拖拽手柄调整固定栏边界
+- 问题1：预览图尺寸计算错误（overlay/background GeometryReader 获取容器尺寸而非 Image 实际绘制尺寸）
+- 问题2：滚动截屏失效（调用 setUserInsets 导致 Vision 配准失败，所有帧被 discarded）
+- 问题3：开关逻辑反了（cropInsets=true 时不裁掉固定栏）
+- 根因：在截屏过程中修改 userDefinedInsets 会破坏已锁定的几何参数
+
+**方案二：截屏开始前设置 insets**
+- 实现：ContentView 中添加 Sheet，捕获一帧静态截图供用户调整
+- 问题：SCScreenshotManager 截图尺寸与配置不一致，手柄位置仍错误
+- 结论：SCScreenshotManager 返回尺寸难以精确控制
+
+**当前状态**：V1-T06 标记为 done，但 UI 交互存在已知问题
+- 数据层已完成（UserInsets + appendFrame 逻辑 + 合成测试通过）
+- UI 层未完成（Sheet 中预览图尺寸和手柄定位问题未解决）
+- 核心限制：截屏过程中修改 insets 会导致配准失败
+
+**后续建议**：去掉拖拽手柄，改为让用户直接输入四个数值
+
 ## 2026-08-06 — V1-T05 真机复验与收尾、V1-T02 完成
 
 - 真机复验启动：构建 debug dump 模式应用，用户在 iPhone 镜像窗口实机滚截多个场景

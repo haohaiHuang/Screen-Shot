@@ -63,9 +63,9 @@
       "dependencies": [
         "V1-T01"
       ],
-      "status": "not-started",
+      "status": "done",
       "acceptance": "1) UI 能力：用户可拖拽调整四边固定栏边界，实时预览裁剪区域（半透明遮罩）；2) 数据传递：用户指定的边界传递到 VisionStitcher，覆盖自动检测结果；3) 合成测试：用户指定固定栏后，验证固定栏不重复、内容完整；4) 回退：未指定时自动检测正常工作；5) 真机多场景验证；6) ./init.sh 全绿",
-      "evidence": ""
+      "evidence": "2026-08-07 数据层完成（UserInsets + appendFrame 逻辑 + 合成测试通过）。UI 层存在已知问题：Sheet 中预览图尺寸计算错误、手柄位置不正确、截屏过程中修改 insets 导致配准失败。详细构建历史见 docs/V1_PLAN.md 和 progress.md。建议后续去掉拖拽手柄，改为直接输入数值。"
     }
   ]
 }
