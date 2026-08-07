@@ -47,6 +47,7 @@ final class StitchSession: ObservableObject {
     private var finalImage: CGImage?
 
     var totalHeight: Int { stitcher.usedHeight }
+    var sourceWidth: Int { stitcher.sourceWidth }
     var canExport: Bool { state.canExport && finalImage != nil }
     var isSaving: Bool { exportOperation.isSaving }
     var exportMessage: String? { exportOperation.feedback?.message }
@@ -59,6 +60,15 @@ final class StitchSession: ObservableObject {
             "已达到 40,000px 长图高度上限并自动结束，可导出当前结果。"
         default:
             nil
+        }
+    }
+
+    /// 设置用户手动指定的固定栏边界（像素）。nil 表示清除，回退到自动检测。
+    func setUserInsets(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0) {
+        if top > 0 || bottom > 0 || left > 0 || right > 0 {
+            stitcher.userDefinedInsets = VisionStitcher.UserInsets(top: top, bottom: bottom, left: left, right: right)
+        } else {
+            stitcher.userDefinedInsets = nil
         }
     }
 

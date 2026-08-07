@@ -1200,6 +1200,72 @@ do {
     if lowTexFailed {
         print("  NOTE: 低纹理场景出现 lowConfidence 事件（已知风险）")
     }
+
+    // 17) 固定栏手动指定（V1-T06）：含固定侧栏的合成序列，
+    // 用户指定 left inset = 侧栏宽度，验证侧栏不重复、内容完整。
+    print("--- 固定栏手动指定 ---")
+    let manualFrameW = 300, manualFrameH = 500, manualSideW = 80
+    let manualContentW = manualFrameW - manualSideW
+    func manualSidebarFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(bpr * manualFrameH)
+        for y in 0..<manualFrameH {
+            for x in 0..<manualSideW {
+                bytes.append(contentsOf: [80, 80, 80, 255])
+            }
+            for x in manualSideW..<manualFrameW {
+                let absY = y + offset
+                let r = UInt8(clamping: Int(50.0 + 150.0 * Double(absY % 200) / 200.0))
+                let g = UInt8(clamping: Int(100.0 + 100.0 * Double(absY % 200) / 200.0))
+                let b = UInt8(clamping: Int(200.0 - 50.0 * Double(absY % 200) / 200.0))
+                bytes.append(contentsOf: [r, g, b, 255])
+            }
+        }
+        return imageFromBytes(bytes, width: manualFrameW, height: manualFrameH)
+    }
+    // 无手动指定：自动检测可能失败（侧栏宽度变化）
+    let autoStitcher = VisionStitcher()
+    autoStitcher.bottomSafetyInset = 0
+    for offset in [0, 100, 200, 300] {
+        _ = try autoStitcher.appendFrame(manualSidebarFrame(offset))
+    }
+    let autoImage = autoStitcher.stitchedImage()
+    // 有手动指定：用户指定 left inset = 80
+    let manualStitcher = VisionStitcher()
+    manualStitcher.bottomSafetyInset = 0
+    manualStitcher.cropsStaticSides = false
+    manualStitcher.userDefinedInsets = VisionStitcher.UserInsets(left: manualSideW)
+    for offset in [0, 100, 200, 300] {
+        _ = try manualStitcher.appendFrame(manualSidebarFrame(offset))
+    }
+    if let manualImage = manualStitcher.stitchedImage() {
+        check(
+            manualImage.width == manualContentW,
+            "手动指定后宽度正确（裁掉侧栏）",
+            "width=\(manualImage.width), expected=\(manualContentW)"
+        )
+        // 高度：手动指定 left 不影响底部检测，验证有滚动内容追加即可
+        check(
+            manualImage.height > manualFrameH,
+            "手动指定后有滚动内容追加",
+            "height=\(manualImage.height), frameH=\(manualFrameH)"
+        )
+        // 验证：手动指定后侧栏灰色不应出现在输出中
+        let mPixels = topDownRows(manualImage)
+        var sideBarPixels = 0
+        for i in stride(from: 0, to: mPixels.count, by: 4) {
+            if mPixels[i] == 80 && mPixels[i+1] == 80 && mPixels[i+2] == 80 {
+                sideBarPixels += 1
+            }
+        }
+        check(
+            sideBarPixels == 0,
+            "手动指定后侧栏不重复",
+            "sideBarPixels=\(sideBarPixels)"
+        )
+    } else {
+        check(false, "手动指定场景未产出图像")
+    }
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")

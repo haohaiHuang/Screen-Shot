@@ -589,6 +589,20 @@ public final class VisionStitcher {
     /// 直接维持拒绝（真机 083213：Vision 对同一基准连续重测报 470/414，漂移 ≤1）
     public var periodLockRetestTolerance = 24
 
+    /// 用户手动指定的固定栏边界（像素），优先级高于自动检测。
+    /// nil 表示未指定，回退到 measureStaticSides / measureStaticBottom。
+    public struct UserInsets: Sendable {
+        public var top: Int = 0
+        public var bottom: Int = 0
+        public var left: Int = 0
+        public var right: Int = 0
+        public init(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0) {
+            self.top = top; self.bottom = bottom; self.left = left; self.right = right
+        }
+        public var hasAny: Bool { top > 0 || bottom > 0 || left > 0 || right > 0 }
+    }
+    public var userDefinedInsets: UserInsets?
+
     /// 持续动态区域检测器；帧尺寸变化（几何锁定裁边等）时按新尺寸重建
     private var dynamicTracker: DynamicRegionTracker?
     private var trackerWidth = 0
@@ -610,7 +624,7 @@ public final class VisionStitcher {
     /// 既能跟上静止期间的动态内容，也不会丢失小位移累计。
     private var motionReferenceFrame: CGImage?
     private var width = 0
-    private var sourceWidth = 0
+    public private(set) var sourceWidth = 0
     private var cropLeft = 0
     private var cropRight = 0
     private var geometryLocked = false
@@ -701,7 +715,10 @@ public final class VisionStitcher {
                 return .discarded(dy: m.dy)
             }
             let sides: (left: Int, right: Int)
-            if !cropsStaticSides {
+            if let userInsets = userDefinedInsets, userInsets.hasAny {
+                // 用户手动指定：跳过自动检测
+                sides = (userInsets.left, userInsets.right)
+            } else if !cropsStaticSides {
                 sides = (0, 0)
             } else if registration.usedMovingContent {
                 sides = TranslationMeasurer.measureStaticSidesFromMotion(
@@ -730,13 +747,21 @@ public final class VisionStitcher {
                 throw StitchError.registrationFailed
             }
 
-            let measured = TranslationMeasurer.measureStaticBottom(
-                previous: croppedPrevious,
-                current: croppedCurrent,
-                maxHeight: croppedCurrent.height / 4
-            )
-            stableMargin = measured
-            let initialBottom = effectiveBottomInset(measured: measured, frameHeight: croppedPrevious.height)
+            let measured: Int
+            let initialBottom: Int
+            if let userInsets = userDefinedInsets, userInsets.bottom > 0 {
+                // 用户手动指定底部固定栏：跳过自动检测
+                measured = userInsets.bottom
+                initialBottom = measured
+            } else {
+                measured = TranslationMeasurer.measureStaticBottom(
+                    previous: croppedPrevious,
+                    current: croppedCurrent,
+                    maxHeight: croppedCurrent.height / 4
+                )
+                stableMargin = measured
+                initialBottom = effectiveBottomInset(measured: measured, frameHeight: croppedPrevious.height)
+            }
             guard let initial = initialFrame.cropping(
                 to: CGRect(
                     x: 0,
@@ -827,12 +852,18 @@ public final class VisionStitcher {
 
         // 新内容 = 底部静态边距之上的 newPixels 行（边距不随内容滚动，取帧底会重复拼入）
         // 边距取会话稳定值（历史最小）：单对实测可能被均匀内容行高估，直接用会错位接缝
-        let measured = TranslationMeasurer.measureStaticBottom(
-            previous: previous, current: current, maxHeight: current.height / 4
-        )
-        let stableMeasured = min(stableMargin ?? measured, measured)
-        stableMargin = stableMeasured
-        let staticBottom = effectiveBottomInset(measured: stableMeasured, frameHeight: current.height)
+        let staticBottom: Int
+        if let userInsets = userDefinedInsets, userInsets.bottom > 0 {
+            // 用户手动指定底部固定栏：跳过自动检测
+            staticBottom = userInsets.bottom
+        } else {
+            let measured = TranslationMeasurer.measureStaticBottom(
+                previous: previous, current: current, maxHeight: current.height / 4
+            )
+            let stableMeasured = min(stableMargin ?? measured, measured)
+            stableMargin = stableMeasured
+            staticBottom = effectiveBottomInset(measured: stableMeasured, frameHeight: current.height)
+        }
         let stripTop = current.height - staticBottom - newPixels
         guard stripTop >= 0 else {
             return .discarded(dy: m.dy)
@@ -964,6 +995,7 @@ public final class VisionStitcher {
         geometryLocked = false
         initialHeight = 0
         fullInitialFrame = nil
+        userDefinedInsets = nil
         segmentCount = 0
         dynamicTracker = nil
         trackerWidth = 0
