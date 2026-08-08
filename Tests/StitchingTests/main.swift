@@ -1266,6 +1266,71 @@ do {
     } else {
         check(false, "手动指定场景未产出图像")
     }
+
+    // 18) 固定栏手动指定顶栏（V1-T06 重做）：含固定顶栏的合成序列，
+    // 用户指定 top inset，验证顶栏被裁掉且不干扰配准。
+    print("--- 固定栏手动指定顶栏 ---")
+    let topBarFrameW = 300, topBarFrameH = 500, topBarH = 60
+    func topBarFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(topBarFrameW * 4 * topBarFrameH)
+        for y in 0..<topBarFrameH {
+            // 行级伪随机指纹：每行颜色由绝对行号哈希决定，无周期性，
+            // 避免周期内容让 Vision 配准产生混叠（负周期倍数误判为反向滚动）
+            let absY = y + offset
+            let h = (absY &* 2654435761) & 0xFFFFFF
+            let r = UInt8(h & 0xFF)
+            let g = UInt8((h >> 8) & 0xFF)
+            let b = UInt8((h >> 16) & 0xFF)
+            for _ in 0..<topBarFrameW {
+                if y < topBarH {
+                    bytes.append(contentsOf: [60, 60, 140, 255])
+                } else {
+                    bytes.append(contentsOf: [r, g, b, 255])
+                }
+            }
+        }
+        return imageFromBytes(bytes, width: topBarFrameW, height: topBarFrameH)
+    }
+    let topBarStitcher = VisionStitcher()
+    topBarStitcher.bottomSafetyInset = 0
+    topBarStitcher.cropsStaticSides = false
+    topBarStitcher.userDefinedInsets = VisionStitcher.UserInsets(top: topBarH)
+    var topBarAppended = 0
+    var topBarEvents: [String] = []
+    for offset in [0, 100, 200, 300] {
+        let event = try topBarStitcher.appendFrame(topBarFrame(offset))
+        topBarEvents.append("\(event)")
+        if case .appended = event {
+            topBarAppended += 1
+        }
+    }
+    check(
+        topBarAppended >= 2,
+        "手动指定顶栏后配准不受静态顶栏干扰",
+        "appended=\(topBarAppended)/3 events=\(topBarEvents)"
+    )
+    if let topBarImage = topBarStitcher.stitchedImage() {
+        check(
+            topBarImage.height > topBarFrameH - topBarH,
+            "手动指定顶栏后有滚动内容追加",
+            "height=\(topBarImage.height)"
+        )
+        let tbPixels = topDownRows(topBarImage)
+        var topBarPixels = 0
+        for i in stride(from: 0, to: tbPixels.count, by: 4) {
+            if tbPixels[i] == 60 && tbPixels[i + 1] == 60 && tbPixels[i + 2] == 140 {
+                topBarPixels += 1
+            }
+        }
+        check(
+            topBarPixels == 0,
+            "手动指定顶栏后顶栏不出现在长图中",
+            "topBarPixels=\(topBarPixels)"
+        )
+    } else {
+        check(false, "手动指定顶栏场景未产出图像")
+    }
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")

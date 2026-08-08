@@ -63,9 +63,9 @@
       "dependencies": [
         "V1-T01"
       ],
-      "status": "done",
-      "acceptance": "1) UI 能力：用户可拖拽调整四边固定栏边界，实时预览裁剪区域（半透明遮罩）；2) 数据传递：用户指定的边界传递到 VisionStitcher，覆盖自动检测结果；3) 合成测试：用户指定固定栏后，验证固定栏不重复、内容完整；4) 回退：未指定时自动检测正常工作；5) 真机多场景验证；6) ./init.sh 全绿",
-      "evidence": "2026-08-07 数据层完成（UserInsets + appendFrame 逻辑 + 合成测试通过）。UI 层存在已知问题：Sheet 中预览图尺寸计算错误、手柄位置不正确、截屏过程中修改 insets 导致配准失败。详细构建历史见 docs/V1_PLAN.md 和 progress.md。建议后续去掉拖拽手柄，改为直接输入数值。"
+      "status": "in-progress",
+      "acceptance": "1) UI 能力：截取前在真实首帧上拖拽框选四边固定区域，坐标换算准确（源像素存储，单点换算）；2) 可选开关：最终长图是否包含固定区域（包含时固定区域只拼首帧一次，不包含时只输出活动区域）；3) 数据传递：insets 在首帧进入拼接前设置完毕，引擎配准前裁剪活动区域；4) 合成测试：top/left/right/bottom 指定后不重复、内容完整，includeFixedRegions 两种模式均有断言；5) 真机多场景验证；6) ./init.sh 全绿",
+      "evidence": "2026-08-08 重做中（方案见 .planning/2026-08-07-v1-t06-rework/task_plan.md）。已完成：1) StitchSession 设置阶段（setupFrame/isAwaitingSetup/beginCapture/skipSetup），设置期间帧不进 stitcher；2) 引擎 top inset 生效——appendFrame 入口 cropUserRegion 预裁活动区域，根治静态顶栏锁零配准（RED: appended=0/3、topBarPixels=18000 → GREEN），手动 bottom 跳过 72px 安全区与 recoverBottomContent；3) StitchingTests 全绿（含测试 17 回归）。进行中：includeFixedRegions 开关（RED/GREEN 未做）、InsetSetupView UI 重做（未做）、真机验证（未做）。注：此前 2026-08-07 标记 done 依据的是旧方案（截屏中 Sheet），该 UI 已确认架构不可行，将随本次重做移除。"
     }
   ]
 }

@@ -1,5 +1,26 @@
 # Progress
 
+## 2026-08-08 — V1-T06 重做：截取前框选固定区域（进行中）
+
+按 `.planning/2026-08-07-v1-t06-rework/task_plan.md` 执行。V1-T06 状态已从 done 改回 in-progress（旧方案 UI 确认架构不可行）。
+
+**RED 证据（top inset 测试 18，实现前）**：
+- `FAIL 手动指定顶栏后配准不受静态顶栏干扰 appended=0/3`（静态顶栏把配准锁零）
+- `FAIL 手动指定顶栏后顶栏不出现在长图中 topBarPixels=18000`（60×300 顶栏完整混入）
+
+**已完成（绿色状态，可安全续作）**：
+1. StitchSession 设置阶段：`setupFrame`/`isAwaitingSetup`（默认 true）/`beginCapture(top:bottom:left:right:)`/`skipSetup()`；设置期间帧只暂存首帧、不进 stitcher。注意：UI 未接（第 4 步），当前 App 停在设置阶段属预期中间态。
+2. 引擎 top inset 生效（VisionStitcher）：
+   - `appendFrame` 入口新增 `cropUserRegion`：用户指定 insets 时帧先裁到活动区域再配准；未指定时原样返回（零行为变化）
+   - 左右/底部检测分支改为"已在入口裁剪"语义；手动 bottom 时跳过 72px `bottomSafetyInset` 叠加与 `recoverBottomContent()` 补回
+   - 测试 18 转 GREEN，测试 17 及全部既有 StitchingTests 回归通过
+3. 测试内容经验：周期 200 合成梯度会让 Vision 锁到负周期倍数报 unexpectedMotion（既有特性）；测试 18 用行级哈希指纹内容规避。
+
+**下一步（按序）**：
+- 3a/3b：`includeFixedRegions` 开关 RED→GREEN（包含时固定区域只拼首帧一次；不包含时纯活动区域）
+- 4：UI 重做 `InsetSetupView` 替换 `InsetEditorView`（含删除"调整固定栏"按钮），`beginCapture` 需加 includeFixedRegions 参数
+- 5：`./init.sh` 全绿；6：真机验证；7：文档同步（CHANGELOG 补 T03/T06 + 删底部错位 T05 段、session-handoff.md、AGENTS.md 当前任务行、docs/V1_PLAN.md 表格）
+
 ## 2026-08-07 — V1-T06 构建实验与已知问题记录
 
 ### V1-T06 实验过程

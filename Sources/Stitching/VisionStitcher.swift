@@ -658,6 +658,11 @@ public final class VisionStitcher {
 
     /// 送入一帧；返回本次处理结果
     public func appendFrame(_ frame: CGImage) throws -> StitchEvent {
+        // 用户手动指定固定区域：帧在进入配准前即裁到活动区域，
+        // 避免静态顶/底栏把整帧配准锁零
+        guard let frame = cropUserRegion(frame) else {
+            throw StitchError.registrationFailed
+        }
         guard let storedPrevious = lastFrame else {
             sourceWidth = frame.width
             fullInitialFrame = frame
@@ -715,9 +720,9 @@ public final class VisionStitcher {
                 return .discarded(dy: m.dy)
             }
             let sides: (left: Int, right: Int)
-            if let userInsets = userDefinedInsets, userInsets.hasAny {
-                // 用户手动指定：跳过自动检测
-                sides = (userInsets.left, userInsets.right)
+            if let userInsets = userDefinedInsets, userInsets.left > 0 || userInsets.right > 0 {
+                // 用户手动指定的左右固定栏已在入口裁剪，无需再裁
+                sides = (0, 0)
             } else if !cropsStaticSides {
                 sides = (0, 0)
             } else if registration.usedMovingContent {
@@ -750,9 +755,10 @@ public final class VisionStitcher {
             let measured: Int
             let initialBottom: Int
             if let userInsets = userDefinedInsets, userInsets.bottom > 0 {
-                // 用户手动指定底部固定栏：跳过自动检测
-                measured = userInsets.bottom
-                initialBottom = measured
+                // 用户手动指定的底栏已在入口裁剪：首帧不再额外扣除，
+                // 也不再叠加底部安全区（手动指定优先）
+                measured = 0
+                initialBottom = 0
             } else {
                 measured = TranslationMeasurer.measureStaticBottom(
                     previous: croppedPrevious,
@@ -854,8 +860,8 @@ public final class VisionStitcher {
         // 边距取会话稳定值（历史最小）：单对实测可能被均匀内容行高估，直接用会错位接缝
         let staticBottom: Int
         if let userInsets = userDefinedInsets, userInsets.bottom > 0 {
-            // 用户手动指定底部固定栏：跳过自动检测
-            staticBottom = userInsets.bottom
+            // 底栏已在入口裁剪，不再从条带中扣除
+            staticBottom = 0
         } else {
             let measured = TranslationMeasurer.measureStaticBottom(
                 previous: previous, current: current, maxHeight: current.height / 4
@@ -904,7 +910,9 @@ public final class VisionStitcher {
     /// 但也牺牲了真实内容。结束时用最后一帧检测：若底部区域在多帧间稳定（无浮动元素），
     /// 则把被安全区排除的稳定内容补回长图。
     private func recoverBottomContent() {
+        // 用户手动指定底栏时底栏已在入口裁剪，安全区未排除任何内容，无需补回
         guard bottomSafetyInset > 0, geometryLocked,
+              (userDefinedInsets?.bottom ?? 0) == 0,
               let lastCapturedFrame,
               let previousFrame = lastFrame,
               usedHeight > 0 else { return }
@@ -1153,6 +1161,19 @@ public final class VisionStitcher {
                 width: frame.width - cropLeft - cropRight,
                 height: frame.height
             )
+        )
+    }
+
+    /// 用户手动指定固定区域时，把帧裁到活动区域（四边）。
+    /// 未指定时原样返回；区域非法（裁空）返回 nil。
+    /// CGImage 裁剪坐标原点在左上：去掉顶部 top 行后，余下区域从 y = top 开始。
+    private func cropUserRegion(_ frame: CGImage) -> CGImage? {
+        guard let insets = userDefinedInsets, insets.hasAny else { return frame }
+        let width = frame.width - insets.left - insets.right
+        let height = frame.height - insets.top - insets.bottom
+        guard width > 0, height > 0 else { return nil }
+        return frame.cropping(
+            to: CGRect(x: insets.left, y: insets.top, width: width, height: height)
         )
     }
 

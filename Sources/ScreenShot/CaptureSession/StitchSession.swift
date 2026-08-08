@@ -23,6 +23,9 @@ final class StitchSession: ObservableObject {
     @Published private(set) var qualityWarning: StitchQualityWarning?
     @Published private(set) var lastConfidence: Float?
     @Published private(set) var exportOperation = ExportOperationState()
+    /// 截取前设置：首帧到达后暂存供用户框选固定区域，确认前的帧不进入拼接
+    @Published private(set) var setupFrame: CGImage?
+    @Published private(set) var isAwaitingSetup = true
 
     /// 引擎标识（未来若启用 Ollama 候选能力，可能变为「Vision + Ollama 增强」）
     let engineName = "Vision 主引擎"
@@ -70,6 +73,19 @@ final class StitchSession: ObservableObject {
         } else {
             stitcher.userDefinedInsets = nil
         }
+    }
+
+    /// 确认固定区域设置，开始正式拼接（insets 全 0 等价于跳过）
+    func beginCapture(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0) {
+        guard isAwaitingSetup else { return }
+        setUserInsets(top: top, bottom: bottom, left: left, right: right)
+        isAwaitingSetup = false
+    }
+
+    /// 跳过设置，直接以自动检测开始拼接
+    func skipSetup() {
+        guard isAwaitingSetup else { return }
+        isAwaitingSetup = false
     }
 
     init(window: WindowInfo) {
@@ -174,6 +190,14 @@ final class StitchSession: ObservableObject {
             height: frame.contentHeight
         ) {
             await fail(failure)
+            return
+        }
+
+        // 截取前设置阶段：暂存首帧供框选固定区域，确认前的帧不进入拼接
+        if isAwaitingSetup {
+            if setupFrame == nil {
+                setupFrame = frame.image
+            }
             return
         }
 
