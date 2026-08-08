@@ -3,10 +3,10 @@
 ## Current Objective
 
 - Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`，v1.0 规划见 `docs/V1_PLAN.md`）
-- Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 开发分支 `v1.0` 已启动
-- Branch: `v1.0`（从 `v0.8.0` 创建；总验收前不合回 main、不打 v1.0.0 标签）
-- State: `feature_list.json` v1.0 独立状态表，V1-T01/T05/T02/T03/T06 done，V1-T04 deferred（延后至分发阶段）
-- Recommended next task: v1.0 总验收（全部核心 Task 已完成；总验收后才合回 main 并打 v1.0.0 标签）
+- Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 已发布（`v1.0.0` 标签，2026-08-08）
+- Branch: `main`（`v1.0` 已合回；后续开发从 main 建分支，v1.0 分支保留历史）
+- State: `feature_list.json` v1.0 独立状态表，V1-T01/T05/T02/T06 done，V1-T03 partial（用户拍板接受已知限制，真机低纹理样本未收集），V1-T04 deferred（延后至分发阶段）
+- Recommended next task: v1.0 已发布（v1.0.0 标签）；下一步为 V1-T04 正式发布链路（Developer ID 签名/公证/分发包，分发阶段）或 v1.x 候选能力评估
 
 ## M6–M9 Delivered
 
@@ -62,6 +62,7 @@
 | V1-T06 引擎 top inset / includeFixedRegions | PASS，合成 RED→GREEN（测试 18/19），既有测试无回归 |
 | V1-T06 真机验证 | PASS，框选拖拽落点准确；包含/不包含两种模式输出正确；返回按钮位置修正 |
 | 保存面板文件名编辑 | PASS，激活策略修复后打包版与 swift run 版均可编辑 |
+| v1.0 总验收真机回归 | PASS，权限/窗口选择/框选固定栏两种模式/保存（文件名可键入）/复制到剪贴板 |
 
 ## Decisions
 

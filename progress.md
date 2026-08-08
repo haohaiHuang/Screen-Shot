@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-08-08 — v1.0 总验收启动：基线全绿、code-review 完成、V1-T03 拍板 partial
+
+**基线**：分支 v1.0、工作区干净、`./init.sh` 全绿（4 套件，183 项 PASS）。
+
+**code-review（v0.8.0...HEAD，30 commits，双轴独立报告）**：
+- Standards 轴：无硬违规；8 项判断性味道（alignedErrorStats/periodLockProbe 抽样循环重复、DynamicRegionTracker 与 verifyOverlap 循环重复、VisionStitcher +575 行 Divergent Change、10 个 public 调参点、m/newPixels 命名、stitchedImage() getter 内副作用 recoverBottomContent、lastPeriodLock 裸元组、InsetSetupView 硬编码色与清除按钮行为不一致）
+- Spec 轴：V1-T01/T02/T05/T06 acceptance 全部满足；**V1-T03 部分未满足**——真机低纹理 dump 重放未记录，且核心痛点（低纹理尾部内容被多裁）未解决
+
+**用户拍板**：V1-T03 接受已知限制，按 partial 标注（feature_list.json status: done → partial），不安排后续工作；其余味道属可延后重构项，不影响打标签。
+
+**剩余步骤**：neat-freak 文档对账 → 真机回归（打包 .app 权限/窗口选择/长截图两种模式/保存/复制）→ 合回 main → 打 v1.0.0 标签。
+
 ## 2026-08-08 — V1-T06 重做完成：截取前框选固定区域 + 可选保留
 
 按 `.planning/2026-08-07-v1-t06-rework/task_plan.md` 执行，**V1-T06 已 done**。

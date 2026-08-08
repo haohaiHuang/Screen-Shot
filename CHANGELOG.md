@@ -5,7 +5,19 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased] - v1.0 开发中（分支 v1.0）
+## [1.0.0] - 2026-08-08
+
+v1.0 总验收通过：分支 `v1.0` 合回 main，打 `v1.0.0` 标签；版本元数据更新为
+1.0.0 (9)。
+
+### 总验收
+
+- code-review（v0.8.0..v1.0，30 commits）：Standards 轴无硬违规、8 项判断性
+  味道（可延后重构）；Spec 轴 V1-T01/T02/T05/T06 验收满足
+- V1-T03 用户拍板按 partial 标注（极端低纹理页面尾部内容被多裁为已知限制）
+- 文档对账：ARCHITECTURE/README/AGENTS/V1_PLAN/状态表/交接文档同步
+- 真机回归通过：权限、窗口选择、框选固定栏两种模式、保存（文件名可键入）、
+  复制到剪贴板
 
 ### 新增（V1-T01）
 

@@ -2,7 +2,7 @@
   "version": "v1.0",
   "baseline": "v0.8.0",
   "branch": "v1.0",
-  "note": "v1.0 独立状态表，Task 从 V1-T01 重新编号；v0.x 的 feat-* 状态由 v0.8.0 标签永久保留，不继承到本表。",
+  "note": "v1.0 独立状态表，Task 从 V1-T01 重新编号；v0.x 的 feat-* 状态由 v0.8.0 标签永久保留，不继承到本表。状态枚举：not-started / in-progress / done / partial（已交付但存在用户拍板接受的已知限制）/ deferred（延后，不可选为工作）。",
   "features": [
     {
       "id": "V1-T01",
@@ -38,9 +38,9 @@
       "name": "极端低纹理场景增强",
       "description": "提升固定栏和滚动内容边界在低纹理窗口中的识别稳定性，并补充真机样本",
       "dependencies": [],
-      "status": "done",
+      "status": "partial",
       "acceptance": "低纹理合成滚动序列断言全绿；收集的真机低纹理 dump 重放通过；./init.sh 全绿",
-      "evidence": "2026-08-06 合成低纹理测试落地（白色背景+稀疏灰色横条+底部固定栏），验证：能正常追加、高度>首屏、底栏不重复。已知限制：像素级静态检测在均匀背景上会高估边距（measureStaticBottom 将白色背景误判为静态），导致低纹理页面尾部内容被多裁。这是 pixel-based 检测的固有限制，极端低纹理增强需 feature-based 或 optical flow 方案，超出当前范围。./init.sh 全绿。"
+      "evidence": "2026-08-06 合成低纹理测试落地（白色背景+稀疏灰色横条+底部固定栏），验证：能正常追加、高度>首屏、底栏不重复。已知限制：像素级静态检测在均匀背景上会高估边距（measureStaticBottom 将白色背景误判为静态），导致低纹理页面尾部内容被多裁。这是 pixel-based 检测的固有限制，极端低纹理增强需 feature-based 或 optical flow 方案，超出当前范围。./init.sh 全绿。2026-08-08 v1.0 总验收 code-review：acceptance 的真机低纹理 dump 重放未记录，且核心痛点（低纹理尾部内容被多裁）未被解决。用户拍板：接受已知限制，按部分完成（partial）标注，不安排后续工作。"
     },
     {
       "id": "V1-T04",
@@ -54,7 +54,7 @@
       ],
       "status": "deferred",
       "acceptance": "分发包通过 codesign/notarytool 验证；干净机器安装启动、屏幕录制权限与截图/导出回归通过；总验收后打 v1.0.0 标签",
-      "evidence": "延后至正式发布版处理。当前 v0.8.0 ad-hoc 签名满足本地开发和测试需求；Developer ID 签名 + 公证留到分发阶段。"
+      "evidence": "延后至正式发布版处理。当前 v0.8.0 ad-hoc 签名满足本地开发和测试需求；Developer ID 签名 + 公证留到分发阶段。 2026-08-08 v1.0 总验收通过（真机回归全绿），v1.0.0 标签已打；Developer ID 签名/公证/分发包仍留待分发阶段。"
     },
     {
       "id": "V1-T06",

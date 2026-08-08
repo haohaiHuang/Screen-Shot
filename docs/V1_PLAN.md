@@ -11,17 +11,18 @@
 3. v1.0 不继承 M1~M9，也不复用 v0.x 的 `feat-*` 状态。
 4. v1.0 Task 从 `V1-T01` 重新编号；进入分支后再建立独立状态表和验收证据。
 
-## v1.0 核心 Task（已完成）
+## v1.0 核心 Task
 
 | Task | 能力 | 状态 |
 |---|---|---|
 | V1-T01 | 动态内容稳定截取 | ✅ done |
 | V1-T05 | iPhone 镜像窗口兼容 | ✅ done |
 | V1-T02 | 底部内容安全补回 | ✅ done |
-| V1-T03 | 极端低纹理场景增强 | ✅ done |
+| V1-T03 | 极端低纹理场景增强 | ⚠️ partial（用户拍板接受已知限制，详见 feature_list.json） |
 | V1-T04 | 正式发布链路 | ⏸ deferred（留到正式版） |
 
-执行顺序 V1-T01 → V1-T05 → V1-T02 → V1-T03 已全部完成。
+执行顺序 V1-T01 → V1-T05 → V1-T02 → V1-T03 已交付（V1-T03 为 partial，
+见 feature_list.json 证据）。
 
 ## v1.x 后续 Task
 
