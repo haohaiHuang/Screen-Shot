@@ -18,6 +18,7 @@
 
 **下一步（按序）**：
 - 3a/3b：`includeFixedRegions` 开关 RED→GREEN（包含时固定区域只拼首帧一次；不包含时纯活动区域）
+  - 3a 已完成：测试 19（四边固定栏，include 两种模式 + 回归断言），RED 证据 = 编译错误 `value of type 'VisionStitcher' has no member 'includeFixedRegions'`（main.swift:1365）
 - 4：UI 重做 `InsetSetupView` 替换 `InsetEditorView`（含删除"调整固定栏"按钮），`beginCapture` 需加 includeFixedRegions 参数
 - 5：`./init.sh` 全绿；6：真机验证；7：文档同步（CHANGELOG 补 T03/T06 + 删底部错位 T05 段、session-handoff.md、AGENTS.md 当前任务行、docs/V1_PLAN.md 表格）
 

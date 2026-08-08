@@ -1331,6 +1331,104 @@ do {
     } else {
         check(false, "手动指定顶栏场景未产出图像")
     }
+
+    // 19) includeFixedRegions 开关（V1-T06 重做）：四边固定栏场景。
+    // 包含时固定区域各只拼首帧一次；不包含时输出纯活动区域。
+    print("--- includeFixedRegions 开关 ---")
+    let fxW = 320, fxH = 500, fxTop = 50, fxBottom = 40, fxLeft = 60
+    func fixedFrame(_ offset: Int) -> CGImage {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(fxW * 4 * fxH)
+        for y in 0..<fxH {
+            let absY = y + offset
+            let h = (absY &* 2654435761) & 0xFFFFFF
+            let cr = UInt8(h & 0xFF), cg = UInt8((h >> 8) & 0xFF), cb = UInt8((h >> 16) & 0xFF)
+            for x in 0..<fxW {
+                if y < fxTop {
+                    bytes.append(contentsOf: [60, 60, 140, 255])
+                } else if y >= fxH - fxBottom {
+                    bytes.append(contentsOf: [140, 60, 60, 255])
+                } else if x < fxLeft {
+                    bytes.append(contentsOf: [80, 80, 80, 255])
+                } else {
+                    bytes.append(contentsOf: [cr, cg, cb, 255])
+                }
+            }
+        }
+        return imageFromBytes(bytes, width: fxW, height: fxH)
+    }
+    func runFixed(include: Bool) throws -> CGImage? {
+        let s = VisionStitcher()
+        s.bottomSafetyInset = 0
+        s.cropsStaticSides = false
+        s.userDefinedInsets = VisionStitcher.UserInsets(top: fxTop, bottom: fxBottom, left: fxLeft)
+        s.includeFixedRegions = include
+        for offset in [0, 100, 200, 300] {
+            _ = try s.appendFrame(fixedFrame(offset))
+        }
+        return s.stitchedImage()
+    }
+    func columnColor(_ image: CGImage, x: Int, y: Int) -> (UInt8, UInt8, UInt8) {
+        let px = topDownRows(image)
+        let off = (y * image.width + x) * 4
+        return (px[off], px[off + 1], px[off + 2])
+    }
+    let excImg = try runFixed(include: false)
+    let incImg = try runFixed(include: true)
+    if let excImg {
+        check(
+            excImg.width == fxW - fxLeft,
+            "不包含固定区域时输出活动区域宽度",
+            "width=\(excImg.width), expected=\(fxW - fxLeft)"
+        )
+        let px = topDownRows(excImg)
+        var barPx = 0
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let r = px[i], g = px[i + 1], b = px[i + 2]
+            if (r == 60 && g == 60 && b == 140)
+                || (r == 140 && g == 60 && b == 60)
+                || (r == 80 && g == 80 && b == 80) {
+                barPx += 1
+            }
+        }
+        check(barPx == 0, "不包含固定区域时输出无任何固定栏像素", "barPx=\(barPx)")
+    } else {
+        check(false, "不包含模式未产出图像")
+    }
+    if let incImg, let excImg {
+        check(
+            incImg.width == fxW,
+            "包含固定区域时恢复完整宽度",
+            "width=\(incImg.width), expected=\(fxW)"
+        )
+        check(
+            incImg.height == excImg.height + fxTop + fxBottom,
+            "包含时高度 = 活动区 + 顶栏 + 底栏",
+            "height=\(incImg.height), expected=\(excImg.height + fxTop + fxBottom)"
+        )
+        var topRows = 0, bottomRows = 0
+        for y in 0..<incImg.height {
+            let c = columnColor(incImg, x: fxLeft + 30, y: y)
+            if c == (60, 60, 140) { topRows += 1 }
+            if c == (140, 60, 60) { bottomRows += 1 }
+        }
+        check(topRows == fxTop, "包含时顶栏只出现一次", "topRows=\(topRows)")
+        check(bottomRows == fxBottom, "包含时底栏只出现一次", "bottomRows=\(bottomRows)")
+        let topIsBar = (0..<fxTop).allSatisfy {
+            columnColor(incImg, x: fxLeft + 30, y: $0) == (60, 60, 140)
+        }
+        let bottomIsBar = (incImg.height - fxBottom..<incImg.height).allSatisfy {
+            columnColor(incImg, x: fxLeft + 30, y: $0) == (140, 60, 60)
+        }
+        check(topIsBar && bottomIsBar, "包含时顶栏/底栏位于长图两端", "")
+        check(
+            columnColor(incImg, x: 10, y: fxTop + 10) == (80, 80, 80),
+            "包含时侧栏拼入一次（顶栏下方即为侧栏）",
+            "pixel=\(columnColor(incImg, x: 10, y: fxTop + 10))"
+        )
+    } else {
+        check(false, "包含模式未产出图像")
+    }
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")
