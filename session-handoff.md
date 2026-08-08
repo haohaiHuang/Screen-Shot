@@ -5,8 +5,8 @@
 - Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`，v1.0 规划见 `docs/V1_PLAN.md`）
 - Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 开发分支 `v1.0` 已启动
 - Branch: `v1.0`（从 `v0.8.0` 创建；总验收前不合回 main、不打 v1.0.0 标签）
-- State: `feature_list.json` v1.0 独立状态表，V1-T01/T05/T02/T03 done，V1-T04 deferred，V1-T06 not-started（核心能力已确认，已知限制已记录）
-- Recommended next task: V1-T06 固定栏手动指定（v1.x 后续）
+- State: `feature_list.json` v1.0 独立状态表，V1-T01/T05/T02/T03/T06 done，V1-T04 deferred（延后至分发阶段）
+- Recommended next task: v1.0 总验收（全部核心 Task 已完成；总验收后才合回 main 并打 v1.0.0 标签）
 
 ## M6–M9 Delivered
 
@@ -59,6 +59,9 @@
 | V1-T05 iPhone 镜像重采样流通道 | PASS，合成 RED→GREEN，真机逐帧 appended |
 | V1-T05 周期锁探针 | PASS，合成 RED→GREEN，083213 重放无重复 |
 | V1-T05 真机多场景复验 | PASS（内容正确、无重复、周期锁修复），已知限制：CTA 栏动态 UI 不兼容、重采样流接缝横纹为视频流固有限制 |
+| V1-T06 引擎 top inset / includeFixedRegions | PASS，合成 RED→GREEN（测试 18/19），既有测试无回归 |
+| V1-T06 真机验证 | PASS，框选拖拽落点准确；包含/不包含两种模式输出正确；返回按钮位置修正 |
+| 保存面板文件名编辑 | PASS，激活策略修复后打包版与 swift run 版均可编辑 |
 
 ## Decisions
 
@@ -92,7 +95,7 @@
 ## Next Session Startup
 
 1. 确认当前分支为 `v1.0`（`git branch --show-current`），运行 `./init.sh` 确认基线全绿。
-2. 读取 `feature_list.json`，按依赖顺序选取下一个 `not-started` Task（当前为 V1-T02）。
+2. 读取 `feature_list.json`，按依赖顺序选取下一个 `not-started` Task（v1.0 核心 Task 已全部完成，剩余为总验收与 V1-T04 发布链路）。
 3. 遵守 TDD 纪律：先写失败断言并在 `progress.md` 记录 RED 证据，再实现到全绿。
 4. 每个 Task 完成 = `./init.sh` 全绿 + 证据写入状态表和 `progress.md` + 独立中文 conventional commit。
 5. v0.x 已冻结于 `v0.8.0` 标签；不在 v1.0 分支上夹带 v0.x 功能变更，不改动任何已有标签。

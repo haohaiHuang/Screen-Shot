@@ -1,36 +1,36 @@
 # Progress
 
-## 2026-08-08 — V1-T06 重做：截取前框选固定区域（进行中）
+## 2026-08-08 — V1-T06 重做完成：截取前框选固定区域 + 可选保留
 
-按 `.planning/2026-08-07-v1-t06-rework/task_plan.md` 执行。V1-T06 状态已从 done 改回 in-progress（旧方案 UI 确认架构不可行）。
+按 `.planning/2026-08-07-v1-t06-rework/task_plan.md` 执行，**V1-T06 已 done**。
+v1.0 核心 Task（T01/T02/T03/T05/T06）全部完成，T04 延后，剩余 v1.0 总验收。
 
 **RED 证据（top inset 测试 18，实现前）**：
 - `FAIL 手动指定顶栏后配准不受静态顶栏干扰 appended=0/3`（静态顶栏把配准锁零）
 - `FAIL 手动指定顶栏后顶栏不出现在长图中 topBarPixels=18000`（60×300 顶栏完整混入）
+- 测试 19 RED = 编译错误 `no member 'includeFixedRegions'`
 
-**已完成（绿色状态，可安全续作）**：
-1. StitchSession 设置阶段：`setupFrame`/`isAwaitingSetup`（默认 true）/`beginCapture(top:bottom:left:right:)`/`skipSetup()`；设置期间帧只暂存首帧、不进 stitcher。注意：UI 未接（第 4 步），当前 App 停在设置阶段属预期中间态。
-2. 引擎 top inset 生效（VisionStitcher）：
-   - `appendFrame` 入口新增 `cropUserRegion`：用户指定 insets 时帧先裁到活动区域再配准；未指定时原样返回（零行为变化）
-   - 左右/底部检测分支改为"已在入口裁剪"语义；手动 bottom 时跳过 72px `bottomSafetyInset` 叠加与 `recoverBottomContent()` 补回
-   - 测试 18 转 GREEN，测试 17 及全部既有 StitchingTests 回归通过
-3. 测试内容经验：周期 200 合成梯度会让 Vision 锁到负周期倍数报 unexpectedMotion（既有特性）；测试 18 用行级哈希指纹内容规避。
+**交付内容**：
+1. StitchSession 设置阶段：`setupFrame`/`isAwaitingSetup`/`beginCapture(...includeFixedRegions:)`/`skipSetup()`；设置期间帧只暂存首帧、不进 stitcher
+2. 引擎（VisionStitcher）：
+   - `appendFrame` 入口 `cropUserRegion`：用户指定 insets 时帧先裁到活动区域再配准，根治静态顶栏锁零；未指定时零行为变化
+   - `includeFixedRegions`（默认 false）+ `uncroppedInitialFrame` + `composeWithUserFixedRegions`：包含时顶/底/侧栏取首帧各拼一次
+   - 手动 bottom 时跳过 72px `bottomSafetyInset` 叠加与 `recoverBottomContent()` 补回
+3. UI：`InsetSetupView` 替换旧 `InsetEditorView`（已删除）——单 GeometryReader + 代码计算 aspect-fit + insets 源像素存储单点换算 + 画布级手势按最近边界线判定
+4. 测试 18（顶栏）/19（四边 + 两种包含模式 8 断言）RED→GREEN，既有测试无回归
 
-**真机验证反馈（待处理课题，按序逐一修复）**：
-1. 【修复中】左右框线拖拽无反应（上下正常）——根因已定位：InsetSelectionCanvas 的 .contentShape/.gesture 写在 .position 之后，手势坐标系变成容器坐标，横向 letterbox 时左/右判定线落在留白里
-2. 【待诊断】包含/不包含两种模式下最终长图都截取了固定区域——合成测试两种模式均通过，问题在 App 侧数据传递；先加诊断日志再修，不猜
-3. 【已修复】保存图片时文件名不能改动——根因是 swift run 启动的进程未正常激活，
-   文本框拿不到键盘焦点；打包版验证正常。修复：savePNG 弹面板前 NSApp.activate()
-   + App 启动时 setActivationPolicy(.regular)/activate()
-4. 【留观察】滚动截屏第一屏取了页面底色，第二屏起变灰色——修复后真机复测未再现
-5. 【待处理】设置界面的"返回"按钮位置不合理：目前在 CaptureSessionView 底部栏右侧，
-   应移到"跳过设置"左侧（即 InsetSetupView 按钮行内）
+**真机问题修复（均已验收）**：
+1. 左右框线无法抓取：`.contentShape`/`.gesture` 写在 `.position` 之后导致手势坐标系变成容器坐标，横向 letterbox 时判定线落入留白；调整修饰器顺序修复
+2. 保存面板文件名无法键入：`swift run` 进程未正常激活，文本框无键盘焦点；App 启动 `setActivationPolicy(.regular)`+`activate()`，savePNG 弹面板前 `NSApp.activate()`
+3. 返回按钮位置：移入设置界面按钮行（跳过设置左侧）
+4. 第二屏底色变灰：修复后复测未再现，留观察
+5. 包含/不包含固定区域：修复后两种模式均正常（此前异常与问题 1 的错误坐标同源）
 
-**下一步（按序）**：
-- 3a/3b：`includeFixedRegions` 开关 RED→GREEN（包含时固定区域只拼首帧一次；不包含时纯活动区域）
-  - 3a 已完成：测试 19（四边固定栏，include 两种模式 + 回归断言），RED 证据 = 编译错误 `value of type 'VisionStitcher' has no member 'includeFixedRegions'`（main.swift:1365）
-- 4：UI 重做 `InsetSetupView` 替换 `InsetEditorView`（含删除"调整固定栏"按钮），`beginCapture` 需加 includeFixedRegions 参数
-- 5：`./init.sh` 全绿；6：真机验证；7：文档同步（CHANGELOG 补 T03/T06 + 删底部错位 T05 段、session-handoff.md、AGENTS.md 当前任务行、docs/V1_PLAN.md 表格）
+**经验**：周期 200 合成梯度会让 Vision 锁到负周期倍数报 unexpectedMotion（既有特性）；测试 18/19 用行级哈希指纹内容规避。
+
+**提交**：cf3f0b1（设置阶段+引擎 top inset）、276d225（includeFixedRegions）、6f0e26a（框线坐标系）、dda25bc（激活策略）、a08d792（返回按钮）
+
+## 2026-08-07 — V1-T06 构建实验与已知问题记录
 
 ## 2026-08-07 — V1-T06 构建实验与已知问题记录
 

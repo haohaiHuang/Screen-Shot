@@ -82,7 +82,6 @@ final class StitchSession: ObservableObject {
         setUserInsets(top: top, bottom: bottom, left: left, right: right)
         stitcher.includeFixedRegions = includeFixedRegions
         isAwaitingSetup = false
-        print("[V1T06-DIAG] beginCapture top=\(top) bottom=\(bottom) left=\(left) right=\(right) include=\(includeFixedRegions)")
     }
 
     /// 跳过设置，直接以自动检测开始拼接
@@ -136,7 +135,6 @@ final class StitchSession: ObservableObject {
             state = lifecycle.phase
             return
         }
-        print("[V1T06-DIAG] finish image=\(image.width)x\(image.height) insets=\(String(describing: stitcher.userDefinedInsets)) include=\(stitcher.includeFixedRegions)")
         finalImage = image
         preview = image
         _ = lifecycle.didFinish(reason: reason)

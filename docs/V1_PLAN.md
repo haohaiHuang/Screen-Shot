@@ -123,16 +123,24 @@
   2. **手柄位置仍然错误**：overlay/background GeometryReader 获取的是容器尺寸而非 Image 实际绘制尺寸
 - **结论**：SCScreenshotManager 的返回尺寸与配置不一致，难以精确控制
 
-#### 当前状态
-- **V1-T06 标记为 done**，但 UI 交互存在已知问题
-- **数据层已完成**：VisionStitcher.UserInsets + appendFrame 逻辑 + 合成测试通过
-- **UI 层未完成**：Sheet 中的预览图尺寸和手柄定位问题未解决
-- **核心限制**：在截屏过程中修改 insets 会导致配准失败，这是架构层面的限制
+#### 当前状态（2026-08-08 重做完成）
+- **V1-T06 done**：按 `.planning/2026-08-07-v1-t06-rework/task_plan.md` 重做，
+  方案一/二的 UI 已全部移除
+- **交互改为截取前框选**：开始截屏后展示捕获流真实首帧（SCStream 帧，像素尺寸
+  确定，绕开 SCScreenshotManager 尺寸问题），拖拽框选四边固定区域；可跳过
+- **新增 includeFixedRegions 开关**：包含时固定区域取首帧各拼一次，不包含时
+  只输出活动区域
+- **引擎**：appendFrame 入口 cropUserRegion 预裁活动区域，根治静态顶栏锁零配准
+  （原"截屏过程中改 insets"路径已随旧 UI 删除，架构限制不复存在）
+- **真机问题修复**：框线手势坐标系（letterbox 时左/右无法抓取）、保存面板文件名
+  无法键入（激活策略）、返回按钮位置
+- **验证**：测试 18/19 RED→GREEN，./init.sh 全绿，真机两种模式验收通过
 
-#### 后续建议
-1. **最简方案**：去掉拖拽手柄，改为让用户直接输入四个数值（像素），
-   避免复杂的预览图尺寸计算
-2. **或完全移除 V1-T06**：记录为已知限制，让用户自行判断哪些区域是固定栏
+#### 历史教训（供后续参考）
+1. SwiftUI 预览尺寸不要用 .background(GeometryReader) 取容器尺寸，aspect-fit
+   矩形应由代码从图片像素尺寸直接计算
+2. 手势坐标系：contentShape/gesture 挂在 position 之后会变成容器坐标
+3. insets 一律以源像素存储，视图坐标单点换算，避免双重缩放
 
 ## 非阻塞候选能力
 
