@@ -5,7 +5,6 @@ import SwiftUI
 struct CaptureSessionView: View {
     @StateObject private var session: StitchSession
     @State private var isLeaving = false
-    @State private var showingInsetEditor = false
     let onBack: () async -> Void
 
     init(window: WindowInfo, onBack: @escaping () async -> Void) {
@@ -46,7 +45,9 @@ struct CaptureSessionView: View {
             }
 
             ZStack {
-                if let preview = session.preview {
+                if session.isAwaitingSetup {
+                    InsetSetupView(session: session)
+                } else if let preview = session.preview {
                     ScrollView {
                         Image(decorative: preview, scale: 1)
                             .resizable()
@@ -92,10 +93,7 @@ struct CaptureSessionView: View {
                 }
                     .buttonStyle(.glass)
                     .disabled(isLeaving || session.state == .finishing)
-                if session.state.canFinish {
-                    Button("调整固定栏") { showingInsetEditor = true }
-                        .buttonStyle(.glass)
-                        .help("手动指定顶部/底部/左侧/右侧固定栏区域")
+                if session.state.canFinish && !session.isAwaitingSetup {
                     Button("结束截屏") { Task { await session.finish() } }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
@@ -129,9 +127,6 @@ struct CaptureSessionView: View {
         .task { await session.start() }
         .onDisappear {
             Task { await session.cancel() }
-        }
-        .sheet(isPresented: $showingInsetEditor) {
-            InsetEditorView(session: session) { showingInsetEditor = false }
         }
     }
 
@@ -191,168 +186,3 @@ private extension CapturePhase {
     }
 }
 
-/// 固定栏手动调整编辑器：四边可拖拽手柄 + 半透明遮罩预览
-struct InsetEditorView: View {
-    @ObservedObject var session: StitchSession
-    let onDismiss: () -> Void
-
-    @State private var topInset: CGFloat = 0
-    @State private var bottomInset: CGFloat = 0
-    @State private var leftInset: CGFloat = 0
-    @State private var rightInset: CGFloat = 0
-    @State private var previewSize: CGSize = .zero
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("调整固定栏区域")
-                .font(.headline)
-
-            Text("拖拽四边的线条调整固定栏边界，蓝色区域为将被裁掉的部分。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            GeometryReader { geometry in
-                ZStack {
-                    // 预览图
-                    if let preview = session.preview {
-                        Image(decorative: preview, scale: 1)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(GeometryReader { geo in
-                                Color.clear.onAppear { previewSize = geo.size }
-                            })
-                    }
-
-                    // 半透明遮罩
-                    if previewSize.width > 0 {
-                        let scale = previewSize.width / max(CGFloat(session.sourceWidth), 1)
-                        let top = topInset * scale
-                        let bottom = bottomInset * scale
-                        let left = leftInset * scale
-                        let right = rightInset * scale
-
-                        // 顶部遮罩
-                        Rectangle()
-                            .fill(.blue.opacity(0.25))
-                            .frame(width: previewSize.width, height: top)
-                            .position(x: previewSize.width / 2, y: top / 2)
-
-                        // 底部遮罩
-                        Rectangle()
-                            .fill(.blue.opacity(0.25))
-                            .frame(width: previewSize.width, height: bottom)
-                            .position(x: previewSize.width / 2, y: previewSize.height - bottom / 2)
-
-                        // 左侧遮罩
-                        Rectangle()
-                            .fill(.blue.opacity(0.25))
-                            .frame(width: left, height: previewSize.height - top - bottom)
-                            .position(x: left / 2, y: (top + previewSize.height - bottom) / 2)
-
-                        // 右侧遮罩
-                        Rectangle()
-                            .fill(.blue.opacity(0.25))
-                            .frame(width: right, height: previewSize.height - top - bottom)
-                            .position(x: previewSize.width - right / 2, y: (top + previewSize.height - bottom) / 2)
-
-                        // 顶部拖拽线
-                        DragLine(orientation: .horizontal)
-                            .position(x: previewSize.width / 2, y: top)
-                            .gesture(
-                                DragGesture(minimumDistance: 1)
-                                    .onChanged { value in
-                                        topInset = max(0, min(value.location.y, previewSize.height - bottomInset - 20))
-                                    }
-                            )
-
-                        // 底部拖拽线
-                        DragLine(orientation: .horizontal)
-                            .position(x: previewSize.width / 2, y: previewSize.height - bottomInset)
-                            .gesture(
-                                DragGesture(minimumDistance: 1)
-                                    .onChanged { value in
-                                        bottomInset = max(0, min(previewSize.height - value.location.y, previewSize.height - topInset - 20))
-                                    }
-                            )
-
-                        // 左侧拖拽线
-                        DragLine(orientation: .vertical)
-                            .position(x: leftInset * scale / max(scale, 0.01), y: previewSize.height / 2)
-                            .gesture(
-                                DragGesture(minimumDistance: 1)
-                                    .onChanged { value in
-                                        leftInset = max(0, min(value.location.x / scale, CGFloat(session.sourceWidth) - rightInset - 20))
-                                    }
-                            )
-
-                        // 右侧拖拽线
-                        DragLine(orientation: .vertical)
-                            .position(x: previewSize.width - rightInset * scale / max(scale, 0.01), y: previewSize.height / 2)
-                            .gesture(
-                                DragGesture(minimumDistance: 1)
-                                    .onChanged { value in
-                                        rightInset = max(0, min((previewSize.width - value.location.x) / scale, CGFloat(session.sourceWidth) - leftInset - 20))
-                                    }
-                            )
-                    }
-                }
-            }
-            .frame(maxHeight: 300)
-
-            // 数值显示
-            HStack(spacing: 20) {
-                VStack { Text("顶部"); Text("\(Int(topInset)) px").monospacedDigit() }
-                VStack { Text("底部"); Text("\(Int(bottomInset)) px").monospacedDigit() }
-                VStack { Text("左侧"); Text("\(Int(leftInset)) px").monospacedDigit() }
-                VStack { Text("右侧"); Text("\(Int(rightInset)) px").monospacedDigit() }
-            }
-            .font(.caption)
-
-            HStack {
-                Button("清除") {
-                    topInset = 0; bottomInset = 0; leftInset = 0; rightInset = 0
-                    session.setUserInsets()
-                }
-                .buttonStyle(.glass)
-
-                Spacer()
-
-                Button("取消") { onDismiss() }
-                    .buttonStyle(.glass)
-
-                Button("确认") {
-                    session.setUserInsets(
-                        top: Int(topInset),
-                        bottom: Int(bottomInset),
-                        left: Int(leftInset),
-                        right: Int(rightInset)
-                    )
-                    onDismiss()
-                }
-                .buttonStyle(.glassProminent)
-            }
-        }
-        .padding(20)
-    }
-}
-
-/// 可拖拽的指示线
-private struct DragLine: View {
-    enum Orientation { case horizontal, vertical }
-    let orientation: Orientation
-
-    var body: some View {
-        Group {
-            switch orientation {
-            case .horizontal:
-                Rectangle().frame(height: 3)
-            case .vertical:
-                Rectangle().frame(width: 3)
-            }
-        }
-        .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.5), radius: 2)
-        .contentShape(Rectangle().size(width: 20, height: 20))
-    }
-}

@@ -16,6 +16,12 @@
    - 测试 18 转 GREEN，测试 17 及全部既有 StitchingTests 回归通过
 3. 测试内容经验：周期 200 合成梯度会让 Vision 锁到负周期倍数报 unexpectedMotion（既有特性）；测试 18 用行级哈希指纹内容规避。
 
+**真机验证反馈（待处理课题，按序逐一修复）**：
+1. 【修复中】左右框线拖拽无反应（上下正常）——根因已定位：InsetSelectionCanvas 的 .contentShape/.gesture 写在 .position 之后，手势坐标系变成容器坐标，横向 letterbox 时左/右判定线落在留白里
+2. 【待诊断】包含/不包含两种模式下最终长图都截取了固定区域——合成测试两种模式均通过，问题在 App 侧数据传递；先加诊断日志再修，不猜
+3. 【待处理】保存图片时文件名不能改动
+4. 【待处理】滚动截屏第一屏取了页面底色，第二屏起变灰色——与是否框选固定区域无关
+
 **下一步（按序）**：
 - 3a/3b：`includeFixedRegions` 开关 RED→GREEN（包含时固定区域只拼首帧一次；不包含时纯活动区域）
   - 3a 已完成：测试 19（四边固定栏，include 两种模式 + 回归断言），RED 证据 = 编译错误 `value of type 'VisionStitcher' has no member 'includeFixedRegions'`（main.swift:1365）

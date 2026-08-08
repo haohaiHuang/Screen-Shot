@@ -76,10 +76,13 @@ final class StitchSession: ObservableObject {
     }
 
     /// 确认固定区域设置，开始正式拼接（insets 全 0 等价于跳过）
-    func beginCapture(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0) {
+    func beginCapture(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0,
+                      includeFixedRegions: Bool = false) {
         guard isAwaitingSetup else { return }
         setUserInsets(top: top, bottom: bottom, left: left, right: right)
+        stitcher.includeFixedRegions = includeFixedRegions
         isAwaitingSetup = false
+        print("[V1T06-DIAG] beginCapture top=\(top) bottom=\(bottom) left=\(left) right=\(right) include=\(includeFixedRegions)")
     }
 
     /// 跳过设置，直接以自动检测开始拼接
@@ -133,6 +136,7 @@ final class StitchSession: ObservableObject {
             state = lifecycle.phase
             return
         }
+        print("[V1T06-DIAG] finish image=\(image.width)x\(image.height) insets=\(String(describing: stitcher.userDefinedInsets)) include=\(stitcher.includeFixedRegions)")
         finalImage = image
         preview = image
         _ = lifecycle.didFinish(reason: reason)
