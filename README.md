@@ -1,12 +1,14 @@
 # Screen-Shot
 
+> [English](README.en.md) · 中文
+
 macOS 26+ 原生长截屏工具。选择任意可见应用窗口后，手动滚动内容，应用通过
 ScreenCaptureKit 捕获帧流，并使用 Vision 配准实时拼接成长图。
 
-当前稳定版本为 `v0.8.0`，已完成正式应用图标、稳定 Bundle ID、标准 `.app`
-打包、本地签名和核心真机回归。应用支持窗口选择、Retina 捕获、实时拼接预览、
-PNG 保存和剪贴板复制，并具备权限恢复、拼接质量告警、导出状态及异常恢复；
-Ollama 已移出 v0.x，仅保留为未来候选能力。
+当前稳定版本为 `v1.0.0`（MIT 许可）。应用支持窗口选择、Retina 捕获、实时拼接
+预览、PNG 保存和剪贴板复制，并具备权限恢复、拼接质量告警、导出状态及异常恢复、
+动态内容冻结（视频/GIF/动画）、iPhone 镜像窗口兼容、底部内容自动补回，以及
+截取前手动框选固定区域（标题栏/底栏/侧栏）。Ollama 为未来候选能力，未集成。
 
 ## 环境要求
 
@@ -36,7 +38,7 @@ open .build/app/Screen-Shot.app
 
 标准产物为 `.build/app/Screen-Shot.app`，显示名称为 `Screen-Shot`，Bundle ID
 为 `com.huanghaohai.screenshot`。当前本地版本使用 ad-hoc 签名；Developer ID
-分发签名和公证不属于 v0.8.0 收尾范围。
+分发签名和公证（V1-T04）留待正式分发阶段。
 
 首次捕获窗口时，macOS 会请求屏幕录制权限。授权后可点击“重新检查状态”直接尝试
 恢复窗口列表；如果系统仍未让当前进程生效，再点击“退出并重新打开”。
@@ -107,7 +109,10 @@ Tests/StitchingTests/   合成序列测试和可选真机帧重放
 - [v1.0 能力规划](docs/V1_PLAN.md)：干净分支、Task 重编号和候选能力边界
 - [当前架构](docs/ARCHITECTURE.md)：已实现的数据流、拼接算法和约束
 - [版本记录](CHANGELOG.md)
-- [会话交接](session-handoff.md)
+
+## License
+
+[MIT](LICENSE) © 2026 HHHBeWater
 
 ## 当前限制
 

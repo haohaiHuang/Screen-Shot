@@ -13,3 +13,7 @@ xcuserdata/
 
 # 真机调试帧转储
 ScreenShot-Debug-*/
+
+# 内部开发记录（不上传 GitHub）
+.planning/
+progress.md
