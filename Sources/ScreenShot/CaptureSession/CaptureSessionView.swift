@@ -46,7 +46,13 @@ struct CaptureSessionView: View {
 
             ZStack {
                 if session.isAwaitingSetup {
-                    InsetSetupView(session: session)
+                    InsetSetupView(session: session) {
+                        isLeaving = true
+                        Task {
+                            await session.cancel()
+                            await onBack()
+                        }
+                    }
                 } else if let preview = session.preview {
                     ScrollView {
                         Image(decorative: preview, scale: 1)
@@ -84,15 +90,18 @@ struct CaptureSessionView: View {
                         .truncationMode(.middle)
                 }
                 Spacer()
-                Button("返回") {
-                    isLeaving = true
-                    Task {
-                        await session.cancel()
-                        await onBack()
+                // 设置阶段的"返回"在 InsetSetupView 按钮行内（跳过设置左侧）
+                if !session.isAwaitingSetup {
+                    Button("返回") {
+                        isLeaving = true
+                        Task {
+                            await session.cancel()
+                            await onBack()
+                        }
                     }
+                        .buttonStyle(.glass)
+                        .disabled(isLeaving || session.state == .finishing)
                 }
-                    .buttonStyle(.glass)
-                    .disabled(isLeaving || session.state == .finishing)
                 if session.state.canFinish && !session.isAwaitingSetup {
                     Button("结束截屏") { Task { await session.finish() } }
                         .buttonStyle(.glassProminent)

@@ -5,6 +5,8 @@ import SwiftUI
 /// scale 一处换算，避免双重缩放与容器尺寸误判。
 struct InsetSetupView: View {
     @ObservedObject var session: StitchSession
+    /// 放弃本次截取，返回窗口选择
+    let onBack: () -> Void
 
     @State private var topInset = 0
     @State private var bottomInset = 0
@@ -49,6 +51,8 @@ struct InsetSetupView: View {
                 .help("包含：固定区域取首帧拼一次；不包含：长图只保留滚动的活动区域")
 
             HStack {
+                Button("返回", action: onBack)
+                    .buttonStyle(.glass)
                 Button("清除") {
                     topInset = 0; bottomInset = 0; leftInset = 0; rightInset = 0
                 }
