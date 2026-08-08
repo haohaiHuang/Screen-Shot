@@ -27,6 +27,10 @@ enum WindowCapture {
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = sanitize(suggestedName) + ".png"
 
+        // swift run 启动的进程可能不是活跃应用：面板可点击但文本框拿不到
+        // 键盘焦点（文件名无法键入）。弹面板前显式激活。
+        NSApp.activate()
+
         guard await panel.begin() == .OK, let url = panel.url else { return nil }
 
         guard let destination = CGImageDestinationCreateWithURL(
