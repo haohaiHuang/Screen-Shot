@@ -471,6 +471,181 @@ do {
     }
     let sideOffsets = [0, 60, 150, 300]
     let sideFrames = sideOffsets.map(sideFrame)
+    // T02 regression: the app locks the side crop on this first 60px append and
+    // can finish immediately. Finalization must use the same active-area geometry.
+    let immediateSideStitcher = VisionStitcher()
+    immediateSideStitcher.cropsStaticSides = true
+    immediateSideStitcher.preservesStaticSides = true
+    immediateSideStitcher.staticSideContentPadding = 24
+    immediateSideStitcher.bottomSafetyInset = 72
+    _ = try immediateSideStitcher.appendFrame(sideFrames[0])
+    let immediateEvent = try immediateSideStitcher.appendFrame(sideFrames[1])
+    if case .appended(newPixels: 60, confidence: _) = immediateEvent {
+        check(true, "T02 首次追加 60px 后立即结束")
+    } else {
+        check(false, "T02 首次追加 60px 后立即结束", "事件：\(immediateEvent)")
+    }
+    let immediateVerifiedHeight = immediateSideStitcher.usedHeight
+    let immediatePreviewBeforeGeneration = immediateSideStitcher.previewImage().map(topDownRows)
+    if let immediateImage = immediateSideStitcher.stitchedImage() {
+        check(
+            immediateImage.width == sideFrameWidth,
+            "T02 首次追加后输出保留 460px 窗口宽度",
+            "实际宽度 \(immediateImage.width)"
+        )
+        check(
+            immediateImage.height == immediateVerifiedHeight,
+            "T02 证据不足时保留已验证高度",
+            "图像 \(immediateImage.height)，已验证 \(immediateVerifiedHeight)"
+        )
+        check(
+            immediateSideStitcher.usedHeight == immediateVerifiedHeight,
+            "T02 立即生成不改变已验证画布高度"
+        )
+        check(
+            immediateSideStitcher.previewImage().map(topDownRows) == immediatePreviewBeforeGeneration,
+            "T02 立即生成不改变预览画布"
+        )
+        let immediatePixels = topDownRows(immediateImage)
+        check(
+            stride(from: 3, to: immediatePixels.count, by: 4)
+                .allSatisfy { immediatePixels[$0] == 255 },
+            "T02 自动侧裁补回边缘没有透明列"
+        )
+        let centerPixel = sideFrameWidth / 2 * 4
+        if immediateImage.width == sideFrameWidth && immediateImage.height > 587 {
+            for (outputY, sourceY) in [(527, 527), (528, 528), (immediateImage.height - 1, 587)] {
+                let outputOffset = outputY * sideFrameWidth * 4 + centerPixel
+                let sourceOffset = sourceY * bpr + (centerPixel - sideLeft * 4)
+                check(
+                    Array(immediatePixels[outputOffset..<(outputOffset + 4)])
+                        == Array(tallRows[sourceOffset..<(sourceOffset + 4)]),
+                    "T02 首次追加接缝保留源行 \(sourceY)"
+                )
+            }
+        } else {
+            check(false, "T02 首次追加后图像尺寸足以检查接缝")
+        }
+
+        let stationaryEvent = try immediateSideStitcher.appendFrame(sideFrames[1])
+        if case .discarded = stationaryEvent {
+            check(true, "T02 静止帧不追加")
+        } else {
+            check(false, "T02 静止帧不追加", "事件：\(stationaryEvent)")
+        }
+        let heightAfterFirstFinalization = immediateSideStitcher.usedHeight
+        let previewBeforeRepeat = immediateSideStitcher.previewImage().map(topDownRows)
+        let repeatedImage = immediateSideStitcher.stitchedImage()
+        let heightAfterRepeatedFinalization = immediateSideStitcher.usedHeight
+        let previewAfterRepeat = immediateSideStitcher.previewImage().map(topDownRows)
+        if let repeatedImage {
+            check(
+                topDownRows(repeatedImage) == immediatePixels,
+                "T02 尾部证据不足时连续生成图像素一致"
+            )
+            check(
+                repeatedImage.width == immediateImage.width
+                    && repeatedImage.height == immediateImage.height,
+                "T02 尾部证据不足时连续生成图像尺寸一致"
+            )
+            check(
+                heightAfterRepeatedFinalization == heightAfterFirstFinalization,
+                "T02 连续生成不再追加已处理的尾部"
+            )
+            check(
+                previewAfterRepeat == previewBeforeRepeat,
+                "T02 连续生成不改变预览画布"
+            )
+        } else {
+            check(false, "T02 尾部证据不足时仍可再次生成图像")
+        }
+
+        let recoveryStitcher = VisionStitcher()
+        recoveryStitcher.cropsStaticSides = true
+        recoveryStitcher.preservesStaticSides = true
+        recoveryStitcher.staticSideContentPadding = 24
+        recoveryStitcher.bottomSafetyInset = 72
+        _ = try recoveryStitcher.appendFrame(sideFrames[0])
+        _ = try recoveryStitcher.appendFrame(sideFrames[1])
+        var changedBottomRow = topDownRows(sideFrames[1])
+        let bottomRowStart = (frameHeight - 1) * sideFrameWidth * 4
+        for x in 0..<sideFrameWidth {
+            let pixel = bottomRowStart + x * 4
+            changedBottomRow[pixel] = 255 - changedBottomRow[pixel]
+            changedBottomRow[pixel + 1] = 255 - changedBottomRow[pixel + 1]
+            changedBottomRow[pixel + 2] = 255 - changedBottomRow[pixel + 2]
+        }
+        let tailUnverifiedFrame = imageFromBytes(
+            changedBottomRow,
+            width: sideFrameWidth,
+            height: frameHeight
+        )
+        let tailEvent = try recoveryStitcher.appendFrame(tailUnverifiedFrame)
+        if case .discarded = tailEvent {
+            check(true, "T02 尾部变化帧不推进拼接基准")
+        } else {
+            check(false, "T02 尾部变化帧不推进拼接基准", "事件：\(tailEvent)")
+        }
+        let verifiedHeightBeforeRecovery = recoveryStitcher.usedHeight
+        let previewBeforeRecovery = recoveryStitcher.previewImage().map(topDownRows)
+        let recoveredImage = recoveryStitcher.stitchedImage()
+        let heightAfterRecovery = recoveryStitcher.usedHeight
+        let previewAfterRecovery = recoveryStitcher.previewImage().map(topDownRows)
+        if let recoveredImage {
+            let recoveredPixels = topDownRows(recoveredImage)
+            check(
+                recoveredImage.height > verifiedHeightBeforeRecovery,
+                "T02 有效尾部证据可生成独立补回结果"
+            )
+            check(
+                stride(from: 3, to: recoveredPixels.count, by: 4)
+                    .allSatisfy { recoveredPixels[$0] == 255 },
+                "T02 补回后的完整窗口没有透明列"
+            )
+            check(
+                heightAfterRecovery == verifiedHeightBeforeRecovery,
+                "T02 补回不修改已验证画布高度"
+            )
+            check(
+                previewAfterRecovery == previewBeforeRecovery,
+                "T02 补回不修改预览画布"
+            )
+            let sourceRecovery = sideFrames[1].cropping(
+                to: CGRect(x: 0, y: frameHeight - 72, width: sideFrameWidth, height: 72)
+            )!
+            let sourceRecoveryPixels = topDownRows(sourceRecovery)
+            if recoveredImage.width == sideFrameWidth && recoveredImage.height >= 72 {
+                let recoveryStart = recoveredImage.height - 72
+                check(
+                    (0..<72).allSatisfy { row in
+                        let output = (recoveryStart + row) * sideFrameWidth * 4
+                        let source = row * sideFrameWidth * 4
+                        return recoveredPixels[(output + centerPixel)..<(output + centerPixel + 4)]
+                            == sourceRecoveryPixels[(source + centerPixel)..<(source + centerPixel + 4)]
+                    },
+                    "T02 可信帧提供补回尾部的像素"
+                )
+            } else {
+                check(false, "T02 补回图像尺寸足以检查尾部像素")
+            }
+            let recoveredAgain = recoveryStitcher.stitchedImage()
+            if let recoveredAgain {
+                check(
+                    topDownRows(recoveredAgain) == recoveredPixels
+                        && recoveredAgain.width == recoveredImage.width
+                        && recoveredAgain.height == recoveredImage.height,
+                    "T02 补回结果连续生成像素与尺寸一致"
+                )
+            } else {
+                check(false, "T02 补回结果可连续生成")
+            }
+        } else {
+            check(false, "T02 有尾部证据时可生成补回结果")
+        }
+    } else {
+        check(false, "T02 首次追加后可生成长图")
+    }
+
     let sideStitcher = VisionStitcher()
     sideStitcher.cropsStaticSides = true
     for frame in sideFrames {
@@ -1432,6 +1607,73 @@ do {
 } catch {
     failures += 1
     print("ERROR 测试执行异常：\(error)")
+}
+
+print("--- V101-T02 画布扩容失败 ---")
+do {
+    let tall = makeTallImage(width: 160, height: 4500)
+    func growthFrame(_ offset: Int) -> CGImage { cropFrame(tall, offsetY: offset, height: 600) }
+
+    // 两块画布在同一次追加扩容，分别模拟全分辨率和预览分配失败。
+    for failureIndex in 1...2 {
+        var injectFailure = false
+        var allocationIndex = 0
+        let stitcher = VisionStitcher(canvasAllocator: { width, height, image in
+            if injectFailure {
+                allocationIndex += 1
+                if allocationIndex == failureIndex { return nil }
+            }
+            return CGContext(
+                data: nil, width: width, height: height,
+                bitsPerComponent: image.bitsPerComponent, bytesPerRow: 0,
+                space: image.colorSpace!, bitmapInfo: image.bitmapInfo.rawValue
+            )
+        })
+        for offset in stride(from: 0, through: 3300, by: 300) {
+            _ = try stitcher.appendFrame(growthFrame(offset))
+        }
+        guard let verified = stitcher.stitchedImage(), let preview = stitcher.previewImage() else {
+            check(false, "T02 扩容前已有长图和预览")
+            continue
+        }
+        let verifiedPixels = TranslationMeasurer.tightPixels(verified)
+        let previewPixels = TranslationMeasurer.tightPixels(preview)
+        let height = stitcher.usedHeight
+        let count = stitcher.segmentCount
+        let scope = failureIndex == 1 ? "全分辨率" : "预览"
+        check(height == 3900 && count == 12, "T02 \(scope)扩容前已提交 3900px", "高度=\(height)，段数=\(count)")
+
+        injectFailure = true
+        var failed = false
+        do {
+            _ = try stitcher.appendFrame(growthFrame(3600))
+        } catch is StitchError {
+            failed = true
+        }
+        injectFailure = false
+        check(failed && allocationIndex >= failureIndex, "T02 \(scope)分配失败进入拼接失败路径")
+        check(stitcher.usedHeight == height && stitcher.segmentCount == count, "T02 \(scope)扩容失败保留高度和段数")
+        let existing = stitcher.stitchedImage()
+        let existingPreview = stitcher.previewImage()
+        check(verifiedPixels != nil && existing?.height == height
+              && existing.flatMap(TranslationMeasurer.tightPixels) == verifiedPixels,
+              "T02 \(scope)扩容失败保留旧长图像素")
+        check(previewPixels != nil && existingPreview?.height == preview.height
+              && existingPreview.flatMap(TranslationMeasurer.tightPixels) == previewPixels,
+              "T02 \(scope)扩容失败保留旧预览像素")
+
+        let retry = try stitcher.appendFrame(growthFrame(3630))
+        if case .appended(newPixels: 330, confidence: _) = retry {
+            let expected = cropFrame(tall, offsetY: 0, height: 4230)
+            check(stitcher.usedHeight == expected.height && stitcher.segmentCount == count + 1
+                  && stitcher.stitchedImage().flatMap(TranslationMeasurer.tightPixels) == TranslationMeasurer.tightPixels(expected),
+                  "T02 \(scope)扩容重试从旧基准追加 330px，接缝及长图像素与源图一致")
+        } else {
+            check(false, "T02 \(scope)扩容重试从旧基准追加 330px", "\(retry)")
+        }
+    }
+} catch {
+    check(false, "T02 扩容验证异常", "\(error)")
 }
 
 // 可选真机帧重放：STITCH_REPLAY_DIR 指向 SCREENSHOT_DEBUG_DUMP 目录。

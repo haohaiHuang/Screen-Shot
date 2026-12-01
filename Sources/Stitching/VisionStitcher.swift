@@ -21,6 +21,8 @@ public struct ShiftMeasurement: Sendable {
 public enum StitchError: Error {
     /// Vision 配准未产生结果（极端情况：全黑/全白帧等）
     case registrationFailed
+    /// 画布或拷贝旧画布所需的图像无法创建。
+    case canvasAllocationFailed
 }
 
 /// 无状态平移测量器：VNTranslationalImageRegistrationRequest 封装
@@ -349,9 +351,15 @@ public enum TranslationMeasurer {
     /// 同坐标上恰好相近，也会被计入（真机实测单对值 8~53 波动）。调用方若用于接缝
     /// 定位，须自行做跨对稳定化（VisionStitcher 取历史最小值）；maxHeight 封顶防极端。
     public static func measureStaticBottom(previous: CGImage, current: CGImage, maxHeight: Int, tolerance: Double = 8) -> Int {
+        measuredStaticBottom(previous: previous, current: current, maxHeight: maxHeight, tolerance: tolerance) ?? 0
+    }
+
+    fileprivate static func measuredStaticBottom(
+        previous: CGImage, current: CGImage, maxHeight: Int, tolerance: Double
+    ) -> Int? {
         guard previous.width == current.width, previous.height == current.height,
               let prevData = tightPixels(previous),
-              let currData = tightPixels(current) else { return 0 }
+              let currData = tightPixels(current) else { return nil }
         let width = previous.width, height = previous.height
         let bpr = width * 4
         var margin = 0
@@ -622,12 +630,11 @@ public final class VisionStitcher {
     private var lastPeriodLock: (reference: ObjectIdentifier, dy: Int)?
 
     private var lastFrame: CGImage?
-    /// 最近一次送入的帧（含裁边），用于结束时底部内容补回
+    /// 最近一次送入的活动区帧，用于结束时底部内容补回
     private var lastCapturedFrame: CGImage?
     /// 固定区域把全帧配准锁零时使用的近邻参考；与最后一次成功追加帧分离，
     /// 既能跟上静止期间的动态内容，也不会丢失小位移累计。
     private var motionReferenceFrame: CGImage?
-    private var width = 0
     public private(set) var sourceWidth = 0
     private var cropLeft = 0
     private var cropRight = 0
@@ -639,12 +646,10 @@ public final class VisionStitcher {
 
     // 全分辨率画布：内容顶对齐（CG 坐标原点在左下，顶部 = 高 y 处）
     private var canvas: CGContext?
-    private var capacity = 0
     public private(set) var usedHeight = 0
 
     // 预览画布（同布局，缩放绘制）
     private var previewCanvas: CGContext?
-    private var previewCapacity = 0
     private var previewUsed = 0
     private var previewScale = 1.0
 
@@ -660,7 +665,15 @@ public final class VisionStitcher {
     public private(set) var segmentCount = 0
     public var frameCount: Int { segmentCount }
 
-    public init() {}
+    private let allocateCanvas: (Int, Int, CGImage) -> CGContext?
+
+    public convenience init() {
+        self.init(canvasAllocator: Self.makeCanvas)
+    }
+
+    package init(canvasAllocator: @escaping (Int, Int, CGImage) -> CGContext?) {
+        allocateCanvas = canvasAllocator
+    }
 
     /// 送入一帧；返回本次处理结果
     public func appendFrame(_ frame: CGImage) throws -> StitchEvent {
@@ -671,35 +684,38 @@ public final class VisionStitcher {
             throw StitchError.registrationFailed
         }
         guard let storedPrevious = lastFrame else {
+            guard startSession(with: frame) else { throw StitchError.canvasAllocationFailed }
             sourceWidth = frame.width
             fullInitialFrame = frame
             if userDefinedInsets?.hasAny == true {
                 uncroppedInitialFrame = uncroppedFrame
             }
-            startSession(with: frame)
             return .firstFrame(height: frame.height)
         }
 
         if frame.width != sourceWidth {
             reset()
+            guard startSession(with: frame) else { throw StitchError.canvasAllocationFailed }
             sourceWidth = frame.width
             fullInitialFrame = frame
             if userDefinedInsets?.hasAny == true {
                 uncroppedInitialFrame = uncroppedFrame
             }
-            startSession(with: frame)
             return .firstFrame(height: frame.height)
         }
 
         var current = frame
         var previous = storedPrevious
         if geometryLocked {
-            guard let cropped = cropSides(frame) else {
+            guard let cropped = cropSides(frame, left: cropLeft, right: cropRight) else {
                 throw StitchError.registrationFailed
             }
             current = cropped
         }
-        lastCapturedFrame = current
+        var keepCapturedFrame = true
+        defer {
+            if keepCapturedFrame { lastCapturedFrame = current }
+        }
 
         var registration = try measureWithMovingContentFallback(
             previous: previous,
@@ -756,12 +772,13 @@ public final class VisionStitcher {
             }
             let detectedLeft = sides.left >= minimumStaticSideWidth ? sides.left : 0
             let detectedRight = sides.right >= minimumStaticSideWidth ? sides.right : 0
-            cropLeft = max(0, detectedLeft - staticSideContentPadding)
-            cropRight = max(0, detectedRight - staticSideContentPadding)
-            guard cropLeft + cropRight < frame.width,
-                  let initialFrame = fullInitialFrame.flatMap({ cropSides($0) }),
-                  let croppedPrevious = cropSides(previous),
-                  let croppedCurrent = cropSides(current) else {
+            let left = max(0, detectedLeft - staticSideContentPadding)
+            let right = max(0, detectedRight - staticSideContentPadding)
+            guard left + right < frame.width,
+                  let fullInitialFrame,
+                  let initialFrame = cropSides(fullInitialFrame, left: left, right: right),
+                  let croppedPrevious = cropSides(previous, left: left, right: right),
+                  let croppedCurrent = cropSides(current, left: left, right: right) else {
                 throw StitchError.registrationFailed
             }
 
@@ -778,7 +795,6 @@ public final class VisionStitcher {
                     current: croppedCurrent,
                     maxHeight: croppedCurrent.height / 4
                 )
-                stableMargin = measured
                 initialBottom = effectiveBottomInset(measured: measured, frameHeight: croppedPrevious.height)
             }
             guard let initial = initialFrame.cropping(
@@ -794,8 +810,14 @@ public final class VisionStitcher {
 
             // 首帧之前已作为临时预览绘制；几何锁定后用同一裁剪口径重建，
             // 避免首屏末尾残留浏览器底框，而后续 strip 已裁边造成第一道断层。
-            startSession(with: initial)
-            initialHeight = initial.height
+            // 预留首次条带的空间，几何重建和首次追加之间不会需要再分配画布。
+            guard startSession(with: initial, reserving: croppedCurrent.height) else {
+                keepCapturedFrame = false
+                throw StitchError.canvasAllocationFailed
+            }
+            cropLeft = left
+            cropRight = right
+            stableMargin = measured
             geometryLocked = true
             previous = croppedPrevious
             current = croppedCurrent
@@ -872,6 +894,7 @@ public final class VisionStitcher {
         // 新内容 = 底部静态边距之上的 newPixels 行（边距不随内容滚动，取帧底会重复拼入）
         // 边距取会话稳定值（历史最小）：单对实测可能被均匀内容行高估，直接用会错位接缝
         let staticBottom: Int
+        var proposedMargin = stableMargin
         if let userInsets = userDefinedInsets, userInsets.bottom > 0 {
             // 底栏已在入口裁剪，不再从条带中扣除
             staticBottom = 0
@@ -880,7 +903,7 @@ public final class VisionStitcher {
                 previous: previous, current: current, maxHeight: current.height / 4
             )
             let stableMeasured = min(stableMargin ?? measured, measured)
-            stableMargin = stableMeasured
+            proposedMargin = stableMeasured
             staticBottom = effectiveBottomInset(measured: stableMeasured, frameHeight: current.height)
         }
         let stripTop = current.height - staticBottom - newPixels
@@ -891,11 +914,15 @@ public final class VisionStitcher {
         guard let strip = current.cropping(to: stripRect) else {
             throw StitchError.registrationFailed
         }
-        growIfNeeded(additionalHeight: newPixels)
+        guard growIfNeeded(additionalHeight: newPixels) else {
+            keepCapturedFrame = false
+            throw StitchError.canvasAllocationFailed
+        }
         appendStrip(strip)
         usedHeight += newPixels
         previewUsed += previewHeight(for: newPixels)
 
+        stableMargin = proposedMargin
         cumulativeShift = proposedCumulative
         lastFrame = current
         motionReferenceFrame = current
@@ -910,12 +937,12 @@ public final class VisionStitcher {
         return .appended(newPixels: newPixels, confidence: m.confidence)
     }
 
-    /// 当前拼出的长图（无任何帧时为 nil）。一次性拷贝，长图时开销大，仅结束时调用
+    /// 生成当前长图（无任何帧时为 nil）。仅在结束时调用，采集画布保持不变。
     public func stitchedImage() -> CGImage? {
-        recoverBottomContent()
-        guard let stitched = cropUsed(from: canvas, capacity: capacity, used: usedHeight) else {
+        guard let verified = cropUsed(from: canvas, used: usedHeight) else {
             return nil
         }
+        let stitched = recoverBottomContent(from: verified)
         if let composed = composeWithUserFixedRegions(stitched) {
             return composed
         }
@@ -925,80 +952,65 @@ public final class VisionStitcher {
     /// 底部安全区内容补回：捕获期间 bottomSafetyInset 排除了页面尾部可能的浮动元素，
     /// 但也牺牲了真实内容。结束时用最后一帧检测：若底部区域在多帧间稳定（无浮动元素），
     /// 则把被安全区排除的稳定内容补回长图。
-    private func recoverBottomContent() {
+    private func recoverBottomContent(from verified: CGImage) -> CGImage {
         // 用户手动指定底栏时底栏已在入口裁剪，安全区未排除任何内容，无需补回
         guard bottomSafetyInset > 0, geometryLocked,
               (userDefinedInsets?.bottom ?? 0) == 0,
               let lastCapturedFrame,
               let previousFrame = lastFrame,
-              usedHeight > 0 else { return }
-        let frameHeight = lastCapturedFrame.height
-        guard frameHeight == previousFrame.height else { return }
+              lastCapturedFrame !== previousFrame,
+              let stableMargin,
+              lastCapturedFrame.width == verified.width,
+              previousFrame.width == verified.width,
+              lastCapturedFrame.height == previousFrame.height else { return verified }
+        let frameHeight = previousFrame.height
 
         // 用最后两帧测量实际静态底栏高度（不含安全区）
-        let measured = TranslationMeasurer.measureStaticBottom(
+        guard let measured = TranslationMeasurer.measuredStaticBottom(
             previous: previousFrame,
             current: lastCapturedFrame,
-            maxHeight: frameHeight / 4
-        )
-        let currentExcluded = min(measured + bottomSafetyInset, frameHeight / 4)
-        let neededExcluded = min(measured, frameHeight / 4)
-        let recoveryHeight = currentExcluded - neededExcluded
-        guard recoveryHeight > 0 else { return }
+            maxHeight: frameHeight / 4,
+            tolerance: 8
+        ) else { return verified }
+        let committedInset = effectiveBottomInset(measured: stableMargin, frameHeight: frameHeight)
+        let recoveryHeight = committedInset - max(measured, stableMargin)
+        guard recoveryHeight > 0 else { return verified }
 
         // 验证底部区域稳定：比较最后两帧的底部区域像素差异
         // 若差异过大（存在浮动元素），放弃补回
         let verifyHeight = min(recoveryHeight, 16)
-        let verifyY = frameHeight - currentExcluded
-        guard verifyY >= 0,
-              verifyY + verifyHeight <= frameHeight,
-              let prevStrip = previousFrame.cropping(to: CGRect(
-                  x: cropLeft, y: verifyY,
-                  width: previousFrame.width - cropLeft - cropRight,
-                  height: verifyHeight
-              )),
-              let currStrip = lastCapturedFrame.cropping(to: CGRect(
-                  x: cropLeft, y: verifyY,
-                  width: lastCapturedFrame.width - cropLeft - cropRight,
-                  height: verifyHeight
-              )),
+        let recoveryTop = frameHeight - committedInset
+        let verifyRect = CGRect(x: 0, y: recoveryTop, width: verified.width, height: verifyHeight)
+        guard let prevStrip = previousFrame.cropping(to: verifyRect),
+              let currStrip = lastCapturedFrame.cropping(to: verifyRect),
               let prevPixels = TranslationMeasurer.tightPixels(prevStrip),
-              let currPixels = TranslationMeasurer.tightPixels(currStrip) else { return }
+              let currPixels = TranslationMeasurer.tightPixels(currStrip),
+              prevPixels.count == currPixels.count else { return verified }
 
         var totalDiff = 0.0
-        var count = 0
-        let bpr = verifyHeight > 0 ? (lastCapturedFrame.width - cropLeft - cropRight) * 4 : 0
-        for row in 0..<verifyHeight {
-            for x in stride(from: 0, to: bpr, by: 4) {
-                let i = row * bpr + x
-                for ch in 0..<3 {
-                    totalDiff += abs(Double(prevPixels[i + ch]) - Double(currPixels[i + ch]))
-                    count += 1
-                }
+        for i in stride(from: 0, to: prevPixels.count, by: 4) {
+            for ch in 0..<3 {
+                totalDiff += abs(Double(prevPixels[i + ch]) - Double(currPixels[i + ch]))
             }
         }
-        guard count > 0 else { return }
-        let meanDiff = totalDiff / Double(count)
+        let meanDiff = totalDiff / Double(verified.width * verifyHeight * 3)
         // 容差8：静止帧间流噪声约1-2px，浮动元素差异>20px
-        guard meanDiff <= 8.0 else { return }
+        guard meanDiff <= 8.0 else { return verified }
 
-        // 底部稳定，补回被安全区排除的内容
-        let recoveryTop = frameHeight - currentExcluded
-        guard let recoveryStrip = lastCapturedFrame.cropping(to: CGRect(
-            x: cropLeft, y: recoveryTop,
-            width: lastCapturedFrame.width - cropLeft - cropRight,
-            height: recoveryHeight
-        )) else { return }
-
-        growIfNeeded(additionalHeight: recoveryHeight)
-        appendStrip(recoveryStrip)
-        usedHeight += recoveryHeight
-        previewUsed += previewHeight(for: recoveryHeight)
+        // 从最后一次已对齐的帧取尾部。补回绘制在独立结果中，保留采集画布和预览。
+        guard let recoveryStrip = previousFrame.cropping(to: CGRect(
+            x: 0, y: recoveryTop, width: verified.width, height: recoveryHeight
+        )), let result = Self.makeCanvas(
+            width: verified.width, capacity: verified.height + recoveryHeight, like: verified
+        ) else { return verified }
+        result.draw(verified, in: CGRect(x: 0, y: recoveryHeight, width: verified.width, height: verified.height))
+        result.draw(recoveryStrip, in: CGRect(x: 0, y: 0, width: verified.width, height: recoveryHeight))
+        return result.makeImage() ?? verified
     }
 
     /// 小尺寸预览图（廉价，可随帧刷新）
     public func previewImage() -> CGImage? {
-        cropUsed(from: previewCanvas, capacity: previewCapacity, used: previewUsed)
+        cropUsed(from: previewCanvas, used: previewUsed)
     }
 
     public func reset() {
@@ -1007,8 +1019,6 @@ public final class VisionStitcher {
         lastCapturedFrame = nil
         canvas = nil
         previewCanvas = nil
-        capacity = 0
-        previewCapacity = 0
         usedHeight = 0
         previewUsed = 0
         cumulativeShift = 0
@@ -1170,12 +1180,12 @@ public final class VisionStitcher {
         )
     }
 
-    private func cropSides(_ frame: CGImage) -> CGImage? {
+    private func cropSides(_ frame: CGImage, left: Int, right: Int) -> CGImage? {
         frame.cropping(
             to: CGRect(
-                x: cropLeft,
+                x: left,
                 y: 0,
-                width: frame.width - cropLeft - cropRight,
+                width: frame.width - left - right,
                 height: frame.height
             )
         )
@@ -1419,16 +1429,19 @@ public final class VisionStitcher {
 
     // MARK: - 画布管理
 
-    private func startSession(with frame: CGImage) {
-        width = frame.width
+    private func startSession(with frame: CGImage, reserving additionalHeight: Int = 0) -> Bool {
+        let capacity = max(frame.height * 2, 4096, frame.height + additionalHeight)
+        let scale = min(1.0, Double(previewWidth) / Double(frame.width))
+        let pWidth = max(1, Int((Double(frame.width) * scale).rounded()))
+        let previewCapacity = max(2, Int((Double(capacity) * scale).rounded()) + 1)
+        guard let newCanvas = allocateCanvas(frame.width, capacity, frame),
+              let newPreviewCanvas = allocateCanvas(pWidth, previewCapacity, frame) else {
+            return false
+        }
+        canvas = newCanvas
+        previewCanvas = newPreviewCanvas
         initialHeight = frame.height
-        capacity = max(frame.height * 2, 4096)
-        canvas = Self.makeCanvas(width: width, capacity: capacity, like: frame)
-
-        previewScale = min(1.0, Double(previewWidth) / Double(width))
-        let pWidth = max(1, Int((Double(width) * previewScale).rounded()))
-        previewCapacity = Int((Double(capacity) * previewScale).rounded()) + 1
-        previewCanvas = Self.makeCanvas(width: pWidth, capacity: previewCapacity, like: frame)
+        previewScale = scale
 
         // 几何锁定时会用裁过边的首帧重建临时画布；必须先清零旧画布高度，
         // 否则 appendStrip 会把新首帧向下错放一个旧帧高度。
@@ -1441,6 +1454,7 @@ public final class VisionStitcher {
         lastFrame = frame
         motionReferenceFrame = frame
         segmentCount = 1
+        return true
     }
 
     private func appendStrip(_ strip: CGImage) {
@@ -1449,39 +1463,36 @@ public final class VisionStitcher {
         // 2. makeImage 的数据行序与缓冲相反（上下翻转）
         // 叠加效果：strip 从 capacity 顶部（高 y）向下堆放 + 裁剪 (0,0,w,used) = 正立长图
         if let canvas {
-            canvas.draw(strip, in: CGRect(x: 0, y: capacity - usedHeight - strip.height,
+            canvas.draw(strip, in: CGRect(x: 0, y: canvas.height - usedHeight - strip.height,
                                           width: strip.width, height: strip.height))
         }
         if let previewCanvas {
             let pHeight = previewHeight(for: strip.height)
-            previewCanvas.draw(strip, in: CGRect(x: 0, y: previewCapacity - previewUsed - pHeight,
+            previewCanvas.draw(strip, in: CGRect(x: 0, y: previewCanvas.height - previewUsed - pHeight,
                                                  width: previewCanvas.width, height: pHeight))
         }
     }
 
-    /// 容量不足时倍增画布，旧内容保持顶对齐拷贝进新画布（摊销 O(n)）
-    private func growIfNeeded(additionalHeight: Int) {
-        if usedHeight + additionalHeight > capacity, let canvas {
-            let newCapacity = max(capacity * 2, usedHeight + additionalHeight)
-            let newCanvas = Self.makeCanvas(width: width, capacity: newCapacity, like: lastFrame!)
-            if let old = canvas.makeImage(), let newCanvas {
-                newCanvas.draw(old, in: CGRect(x: 0, y: newCapacity - capacity, width: width, height: capacity))
-            }
-            self.canvas = newCanvas
-            capacity = newCapacity
-        }
-        let pAdditional = previewHeight(for: additionalHeight)
-        if previewUsed + pAdditional > previewCapacity, let previewCanvas {
-            let newPCapacity = max(previewCapacity * 2, previewUsed + pAdditional)
-            let pWidth = previewCanvas.width
-            let newPCanvas = Self.makeCanvas(width: pWidth, capacity: newPCapacity, like: lastFrame!)
-            if let old = previewCanvas.makeImage(), let newPCanvas {
-                newPCanvas.draw(old, in: CGRect(x: 0, y: newPCapacity - previewCapacity,
-                                                width: pWidth, height: previewCapacity))
-            }
-            self.previewCanvas = newPCanvas
-            previewCapacity = newPCapacity
-        }
+    private func growIfNeeded(additionalHeight: Int) -> Bool {
+        // 两块画布都准备好后才替换。预览分配失败时也保留旧长图画布。
+        guard let newCanvas = resizedCanvas(canvas, requiredHeight: usedHeight + additionalHeight),
+              let newPreviewCanvas = resizedCanvas(
+                  previewCanvas, requiredHeight: previewUsed + previewHeight(for: additionalHeight)
+              ) else { return false }
+        canvas = newCanvas
+        previewCanvas = newPreviewCanvas
+        return true
+    }
+
+    /// 容量不足时倍增画布，旧内容保持顶对齐拷贝进新画布（摊销 O(n)）。
+    private func resizedCanvas(_ context: CGContext?, requiredHeight: Int) -> CGContext? {
+        guard let context else { return nil }
+        guard requiredHeight > context.height else { return context }
+        let capacity = max(context.height * 2, requiredHeight)
+        guard let old = context.makeImage(),
+              let resized = allocateCanvas(context.width, capacity, old) else { return nil }
+        resized.draw(old, in: CGRect(x: 0, y: capacity - old.height, width: old.width, height: old.height))
+        return resized
     }
 
     private func previewHeight(for pixelHeight: Int) -> Int {
@@ -1500,7 +1511,7 @@ public final class VisionStitcher {
         )
     }
 
-    private func cropUsed(from context: CGContext?, capacity: Int, used: Int) -> CGImage? {
+    private func cropUsed(from context: CGContext?, used: Int) -> CGImage? {
         guard let context, used > 0, let full = context.makeImage() else { return nil }
         return full.cropping(to: CGRect(x: 0, y: 0, width: context.width, height: used))
     }
