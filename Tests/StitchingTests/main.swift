@@ -842,6 +842,79 @@ do {
         check(false, "固定背景场景未产出图像")
     }
 
+    print("--- V101-T03 固定背景追加基准 ---")
+    let baselineFrames = Dictionary(uniqueKeysWithValues: [0, 1, 2, 3, 4, 30, 60, 90, 120].map {
+        ($0, fixedBackdropFrame($0))
+    })
+    let firstSeam = frameHeight - 72
+    let secondSeam = firstSeam + 60
+    let expectedBaselineHeight = secondSeam + 60
+    let routes: [(name: String, offsets: [Int], rejectAt: Int?)] = [
+        ("直接下滚", [0, 60, 120], nil),
+        ("回滚后再下滚", [0, 60, 0, 30, 60, 120], nil),
+        ("微小步长", [0, 1, 2, 3, 4, 60, 120], nil),
+        ("静止与拒绝后再下滚", [0, 60, 60, 90, 120], 90),
+    ]
+    for (name, offsets, rejectAt) in routes {
+        let stitcher = VisionStitcher()
+        stitcher.cropsStaticSides = true
+        stitcher.preservesStaticSides = true
+        stitcher.staticSideContentPadding = 24
+        stitcher.bottomSafetyInset = 72
+        var committedOffset = 0
+        for offset in offsets {
+            let height = stitcher.usedHeight
+            let count = stitcher.segmentCount
+            let confidenceThreshold = stitcher.confidenceThreshold
+            if offset == rejectAt { stitcher.confidenceThreshold = 1.1 }
+            let event = try stitcher.appendFrame(baselineFrames[offset]!)
+            stitcher.confidenceThreshold = confidenceThreshold
+            if count == 0 {
+                check(event == .firstFrame(height: frameHeight), "T03 \(name)从首帧开始", "\(event)")
+            } else if offset == rejectAt {
+                if case .lowConfidence = event {
+                    check(stitcher.usedHeight == height && stitcher.segmentCount == count,
+                          "T03 低置信度拒绝保留画布高度和段数")
+                } else {
+                    check(false, "T03 低置信度拒绝", "\(event)")
+                }
+            } else if (offset == 60 || offset == 120) && offset > committedOffset {
+                let expectedPixels = offset - committedOffset
+                if case .appended(newPixels: expectedPixels, confidence: _) = event {
+                    check(stitcher.usedHeight == firstSeam + offset && stitcher.segmentCount == count + 1,
+                          "T03 \(name)到 \(offset)px 后的画布高度和段数")
+                } else {
+                    check(false, "T03 \(name)到 \(offset)px 时追加 \(expectedPixels)px", "\(event)")
+                }
+                committedOffset = offset
+            } else {
+                let appended: Bool
+                if case .appended = event { appended = true } else { appended = false }
+                check(!appended && stitcher.usedHeight == height && stitcher.segmentCount == count,
+                      "T03 \(name)在 \(offset)px 不新增正文", "\(event)，高度 \(height) → \(stitcher.usedHeight)")
+            }
+        }
+
+        let result = stitcher.stitchedImage()
+        guard let result, result.width == bootstrapWidth, result.height == expectedBaselineHeight else {
+            check(false, "T03 \(name)输出 \(bootstrapWidth)×\(expectedBaselineHeight)",
+                  "实际 \(result?.width ?? 0)×\(result?.height ?? 0)")
+            continue
+        }
+        let body = result.cropping(to: CGRect(
+            x: bootstrapLeft, y: bootstrapTop, width: width, height: expectedBaselineHeight - bootstrapTop
+        ))!
+        let bodyBytes = topDownRows(body)
+        let sourceBytes = tallRows.prefix(bodyBytes.count)
+        check(bodyBytes.elementsEqual(sourceBytes), "T03 \(name)正文逐像素覆盖相同源行")
+        for seam in [firstSeam, secondSeam] {
+            let sourceY = seam - bootstrapTop
+            let rows = ((sourceY - 1) * bpr)..<((sourceY + 1) * bpr)
+            check(bodyBytes[rows].elementsEqual(sourceBytes[rows]),
+                  "T03 \(name)接缝 \(seam) 两侧对应源行 \(sourceY - 1)、\(sourceY)")
+        }
+    }
+
     // 侧栏首帧也必须与中间内容使用同一有效高度。否则 macOS 窗口底部圆角会在
     // 中间内容已经进入第二屏后才结束，形成一对黑色补边。
     let roundedBottom = 40

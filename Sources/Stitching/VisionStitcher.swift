@@ -53,6 +53,22 @@ public enum TranslationMeasurer {
         staticTolerance: Int = 0,
         maximumProbeWidth: Int = 128
     ) throws -> ShiftMeasurement {
+        try measureMovingContent(
+            previous: previous,
+            current: current,
+            staticTolerance: staticTolerance,
+            maximumProbeWidth: maximumProbeWidth,
+            preservesSourceRows: false
+        )
+    }
+
+    fileprivate static func measureMovingContent(
+        previous: CGImage,
+        current: CGImage,
+        staticTolerance: Int = 0,
+        maximumProbeWidth: Int,
+        preservesSourceRows: Bool
+    ) throws -> ShiftMeasurement {
         guard previous.width == current.width,
               previous.height == current.height,
               staticTolerance >= 0,
@@ -60,7 +76,8 @@ public enum TranslationMeasurer {
             throw StitchError.registrationFailed
         }
         let probeWidth = min(previous.width, maximumProbeWidth)
-        let probeHeight = max(
+        // 精测保留源行，避免纵向缩放量化误差累积到接缝。
+        let probeHeight = preservesSourceRows ? previous.height : max(
             1,
             Int(
                 (Double(previous.height) * Double(probeWidth) / Double(previous.width))
@@ -629,12 +646,10 @@ public final class VisionStitcher {
     /// 追加成功或 reset 时清除。
     private var lastPeriodLock: (reference: ObjectIdentifier, dy: Int)?
 
-    private var lastFrame: CGImage?
+    /// 两条配准路径共用的基准：首帧或最后一次成功追加的帧。
+    private var committedFrame: CGImage?
     /// 最近一次送入的活动区帧，用于结束时底部内容补回
     private var lastCapturedFrame: CGImage?
-    /// 固定区域把全帧配准锁零时使用的近邻参考；与最后一次成功追加帧分离，
-    /// 既能跟上静止期间的动态内容，也不会丢失小位移累计。
-    private var motionReferenceFrame: CGImage?
     public private(set) var sourceWidth = 0
     private var cropLeft = 0
     private var cropRight = 0
@@ -683,8 +698,9 @@ public final class VisionStitcher {
         guard let frame = cropUserRegion(frame) else {
             throw StitchError.registrationFailed
         }
-        guard let storedPrevious = lastFrame else {
+        guard let storedPrevious = committedFrame else {
             guard startSession(with: frame) else { throw StitchError.canvasAllocationFailed }
+            committedFrame = frame
             sourceWidth = frame.width
             fullInitialFrame = frame
             if userDefinedInsets?.hasAny == true {
@@ -696,6 +712,7 @@ public final class VisionStitcher {
         if frame.width != sourceWidth {
             reset()
             guard startSession(with: frame) else { throw StitchError.canvasAllocationFailed }
+            committedFrame = frame
             sourceWidth = frame.width
             fullInitialFrame = frame
             if userDefinedInsets?.hasAny == true {
@@ -722,10 +739,7 @@ public final class VisionStitcher {
             current: current
         )
         var m = registration.measurement
-        previous = registration.previous
-
         guard m.dy >= minShift else {
-            motionReferenceFrame = current
             if m.dy <= -geometryCalibrationMinShift {
                 return .unexpectedMotion(dy: m.dy)
             }
@@ -739,7 +753,7 @@ public final class VisionStitcher {
             return .insufficientOverlap(dy: m.dy)
         }
         guard m.confidence >= confidenceThreshold else {
-            // 不更新 lastFrame：下一帧与同一基准重测，位移更大更容易过阈值
+            // 下一帧仍与同一提交基准重测。
             return .lowConfidence(dy: m.dy, confidence: m.confidence)
         }
 
@@ -821,16 +835,13 @@ public final class VisionStitcher {
             geometryLocked = true
             previous = croppedPrevious
             current = croppedCurrent
-            lastFrame = croppedPrevious
-            motionReferenceFrame = croppedPrevious
+            committedFrame = croppedPrevious
             registration = try measureWithMovingContentFallback(
                 previous: previous,
                 current: current
             )
             m = registration.measurement
-            previous = registration.previous
             guard m.dy >= minShift else {
-                motionReferenceFrame = current
                 if m.dy <= -geometryCalibrationMinShift {
                     return .unexpectedMotion(dy: m.dy)
                 }
@@ -861,7 +872,7 @@ public final class VisionStitcher {
         var tracker = ensureDynamicTracker(width: current.width, height: current.height)
         tracker?.recordAlignedOverlap(previous: previous, current: current, dy: newPixels)
         // 周期锁定守卫（083213）：页面内容以固定周期自相似时，Vision 可能越过真实
-        // 小位移锁到周期倍数。拒绝后 lastFrame 不更新，下一帧与同一基准重测——
+        // 小位移锁到周期倍数。拒绝后下一帧与同一提交基准重测——
         // 周期内容使 Vision 往往再次锁定同一倍数，且此时逐像素校验可能恰好通过
         // （真机 157/168 帧），故守卫必须独立于校验/重采样通道先行拦截所有追加路径。
         if isPeriodLocked(previous: previous, current: current, dy: newPixels) {
@@ -875,7 +886,7 @@ public final class VisionStitcher {
                 return .unstableContent(dy: m.dy)
             }
         }
-        // 运动兜底已通过 128px/320px 两级位移一致性、水平漂移、置信度和重叠门禁；
+        // 运动兜底已通过两级位移一致性、水平漂移、置信度和重叠门禁；
         // 固定背景或视频会让逐像素校验必然失败，因此仅普通配准继续使用像素校验。
         // 冻结的动态图块从校验抽样中排除，避免视频/GIF 反复触发误判丢帧。
         // 像素校验失败时，重采样流（镜像窗口等插值+压缩内容）走高置信度均匀误差通道。
@@ -924,8 +935,7 @@ public final class VisionStitcher {
 
         stableMargin = proposedMargin
         cumulativeShift = proposedCumulative
-        lastFrame = current
-        motionReferenceFrame = current
+        committedFrame = current
         // 记录近期追加速度（周期锁探针的离群判定基准），只保留最近 8 次
         recentAppendedPixels.append(newPixels)
         if recentAppendedPixels.count > 8 {
@@ -957,7 +967,7 @@ public final class VisionStitcher {
         guard bottomSafetyInset > 0, geometryLocked,
               (userDefinedInsets?.bottom ?? 0) == 0,
               let lastCapturedFrame,
-              let previousFrame = lastFrame,
+              let previousFrame = committedFrame,
               lastCapturedFrame !== previousFrame,
               let stableMargin,
               lastCapturedFrame.width == verified.width,
@@ -1014,8 +1024,7 @@ public final class VisionStitcher {
     }
 
     public func reset() {
-        lastFrame = nil
-        motionReferenceFrame = nil
+        committedFrame = nil
         lastCapturedFrame = nil
         canvas = nil
         previewCanvas = nil
@@ -1066,7 +1075,6 @@ public final class VisionStitcher {
 
     private struct Registration {
         let measurement: ShiftMeasurement
-        let previous: CGImage
         let usedMovingContent: Bool
     }
 
@@ -1150,18 +1158,16 @@ public final class VisionStitcher {
             current: current
         )
         guard measurement.dy < minShift,
-              let motionReferenceFrame,
-              motionReferenceFrame.width == current.width,
-              motionReferenceFrame.height == current.height,
               let quickMeasurement = try? TranslationMeasurer.measureMovingContent(
-                  previous: motionReferenceFrame,
+                  previous: previous,
                   current: current
               ),
               quickMeasurement.dy >= minShift,
               let movingMeasurement = try? TranslationMeasurer.measureMovingContent(
-                  previous: motionReferenceFrame,
+                  previous: previous,
                   current: current,
-                  maximumProbeWidth: 320
+                  maximumProbeWidth: 320,
+                  preservesSourceRows: true
               ),
               movingMeasurement.dy >= minShift,
               abs(quickMeasurement.dy - movingMeasurement.dy)
@@ -1169,13 +1175,11 @@ public final class VisionStitcher {
               abs(movingMeasurement.dx) <= max(8, Double(current.width) * 0.01) else {
             return Registration(
                 measurement: measurement,
-                previous: previous,
                 usedMovingContent: false
             )
         }
         return Registration(
             measurement: movingMeasurement,
-            previous: motionReferenceFrame,
             usedMovingContent: true
         )
     }
@@ -1451,8 +1455,6 @@ public final class VisionStitcher {
         appendStrip(frame)
         usedHeight = frame.height
         previewUsed = previewHeight(for: frame.height)
-        lastFrame = frame
-        motionReferenceFrame = frame
         segmentCount = 1
         return true
     }
