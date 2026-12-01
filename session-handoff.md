@@ -2,11 +2,9 @@
 
 ## Current Objective
 
-- Product: macOS 任意窗口长截屏工具（v0.x 路线见 `docs/PLAN.md`，v1.0 规划见 `docs/V1_PLAN.md`）
-- Current status: v0.x 已冻结于 `v0.8.0` 标签；v1.0 已发布（`v1.0.0` 标签，2026-08-08）
-- Branch: `main`（`v1.0` 已合回；后续开发从 main 建分支，v1.0 分支保留历史）
-- State: `feature_list.json` v1.0 独立状态表，V1-T01/T05/T02/T06 done，V1-T03 partial（用户拍板接受已知限制，真机低纹理样本未收集），V1-T04 deferred（延后至分发阶段）
-- Recommended next task: v1.0 已发布（v1.0.0 标签）；下一步为 V1-T04 正式发布链路（Developer ID 签名/公证/分发包，分发阶段）或 v1.x 候选能力评估
+- v1.0.0 已公开发布。后续从 `main` 开展 v1.0.1 稳定性修复。
+- 当前实施依据为 [v1.0.1 修复规范与计划](docs/V1_0_1_PLAN.md)，任务状态与验收证据见 [feature_list.json](feature_list.json)。
+- 修复序列从 [V101-T01 PNG 安全保存](docs/V1_0_1_PLAN.md#v101-t01) 开始。后续任务按状态表选择。下面的交付、验收和决策记录属于 v1.0.0 及更早版本。
 
 ## M6–M9 Delivered
 
@@ -95,8 +93,6 @@
 
 ## Next Session Startup
 
-1. 确认当前分支为 `v1.0`（`git branch --show-current`），运行 `./init.sh` 确认基线全绿。
-2. 读取 `feature_list.json`，按依赖顺序选取下一个 `not-started` Task（v1.0 核心 Task 已全部完成，剩余为总验收与 V1-T04 发布链路）。
-3. 遵守 TDD 纪律：先写失败断言并在 `progress.md` 记录 RED 证据，再实现到全绿。
-4. 每个 Task 完成 = `./init.sh` 全绿 + 证据写入状态表和 `progress.md` + 独立中文 conventional commit。
-5. v0.x 已冻结于 `v0.8.0` 标签；不在 v1.0 分支上夹带 v0.x 功能变更，不改动任何已有标签。
+1. 核对 `main` 与远端的差异，运行 `./init.sh` 验证基线。
+2. 按 [修复计划](docs/V1_0_1_PLAN.md) 和 [状态表](feature_list.json) 选择第一项依赖已完成的任务。
+3. 保留修复前后的回归证据，运行标准验证，再逐项更新状态并独立提交。

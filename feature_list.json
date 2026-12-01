@@ -1,8 +1,9 @@
 {
-  "version": "v1.0",
-  "baseline": "v0.8.0",
-  "branch": "v1.0",
-  "note": "v1.0 独立状态表，Task 从 V1-T01 重新编号；v0.x 的 feat-* 状态由 v0.8.0 标签永久保留，不继承到本表。状态枚举：not-started / in-progress / done / partial（已交付但存在用户拍板接受的已知限制）/ deferred（延后，不可选为工作）。",
+  "version": "v1.0.1",
+  "baseline": "v1.0.0",
+  "branch": "main",
+  "plan": "docs/V1_0_1_PLAN.md",
+  "note": "V101-T* 为当前稳定性修复任务，按计划顺序和依赖推进。V1-T* 保留 v1.0 的历史状态与验收证据。状态枚举：not-started / in-progress / done / partial / deferred。可执行状态为 not-started 和 in-progress。",
   "features": [
     {
       "id": "V1-T01",
@@ -66,6 +67,127 @@
       "status": "done",
       "acceptance": "1) UI 能力：截取前在真实首帧上拖拽框选四边固定区域，坐标换算准确（源像素存储，单点换算）；2) 可选开关：最终长图是否包含固定区域（包含时固定区域只拼首帧一次，不包含时只输出活动区域）；3) 数据传递：insets 在首帧进入拼接前设置完毕，引擎配准前裁剪活动区域；4) 合成测试：top/left/right/bottom 指定后不重复、内容完整，includeFixedRegions 两种模式均有断言；5) 真机多场景验证；6) ./init.sh 全绿",
       "evidence": "2026-08-08 重做完成（方案 .planning/2026-08-07-v1-t06-rework/task_plan.md）。1) StitchSession 设置阶段：setupFrame/isAwaitingSetup/beginCapture/skipSetup，设置期间帧不进 stitcher；2) 引擎：appendFrame 入口 cropUserRegion 预裁活动区域（RED appended=0/3、topBarPixels=18000 → GREEN），includeFixedRegions 合成顶/底/侧栏各拼一次，手动 bottom 跳过 72px 安全区与底部补回；3) UI：InsetSetupView 替换旧 Sheet，单 GeometryReader + 代码计算 aspect-fit + 源像素存储单点换算；4) 真机修复：框线手势坐标系（letterbox 左右无法抓取）、保存面板文件名无法键入（激活策略）、返回按钮位置；5) 验证：测试 18/19 RED→GREEN，./init.sh 全绿，真机两种包含模式、拖拽落点、文件名编辑均验收通过。旧方案（截屏中 Sheet）已删除。"
+    },
+    {
+      "id": "V101-T01",
+      "name": "PNG 安全保存",
+      "description": "先在目标卷暂存并校验 PNG，再提交新建或覆盖。",
+      "priority": "P0",
+      "dependencies": [],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t01",
+      "acceptance": "短写及替换失败后原文件保持逐字节一致。正常新建与覆盖可完整解码，取消和重试符合现有操作状态。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T02",
+      "name": "结束生成安全与幂等",
+      "description": "统一末帧和活动区的几何，保证裁边、收尾和画布分配失败路径安全。",
+      "priority": "P0",
+      "dependencies": [],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t02",
+      "acceptance": "应用参数下自动侧裁后首次追加即结束，图像无崩溃、无透明补回边。重复生成的尺寸和像素一致。扩容失败保留旧缓冲。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T03",
+      "name": "统一追加基准",
+      "description": "普通配准与运动兜底按同一已提交位置决定新增内容。",
+      "priority": "P0",
+      "dependencies": [
+        "V101-T02"
+      ],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t03",
+      "acceptance": "直接下滚、微小步长和回滚后再下滚覆盖相同的源行，接缝一致，返回已捕获区域期间无新增。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T04",
+      "name": "捕获首尾帧与失败态",
+      "description": "以有效首帧开局，正常结束有序消费已到达的有效尾帧，统一尺寸检查和失败界面。",
+      "priority": "P1",
+      "dependencies": [
+        "V101-T03"
+      ],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t04",
+      "acceptance": "有效 .started 首帧后仅有 .idle 时仍可导出。快速结束保留可用尾帧及正确结束原因。取消后迟到帧不改写终态。尺寸变化与 Retina 元数据缺失路径通过验证。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T05",
+      "name": "底部接缝与安全补回",
+      "description": "把追加与补底接到最后已验证正文，底部证据不足时保留结果并给出提示。",
+      "priority": "P1",
+      "dependencies": [
+        "V101-T02",
+        "V101-T03",
+        "V101-T04"
+      ],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t05",
+      "acceptance": "底边估计 40 → 32 px 时无漏行，无浮层时逐像素验证可补回的正文。有浮层或证据不足时保持正文完整并按场景提示。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T06",
+      "name": "固定区域合成和成品高度",
+      "description": "统一自动裁边与手动固定区的合成坐标，将上限应用于最终成品。",
+      "priority": "P1",
+      "dependencies": [
+        "V101-T02",
+        "V101-T05"
+      ],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t06",
+      "acceptance": "自动侧裁叠加手动顶栏或底栏时，保留开关两种输出符合规范。坏帧不触发上限，首帧、固定栏和补底均计入高度，且各边界的结束原因正确。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T07",
+      "name": "动态遮罩坐标",
+      "description": "使用对应帧的遮罩坐标，保留稳定重叠参与校验。",
+      "priority": "P1",
+      "dependencies": [
+        "V101-T03"
+      ],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t07",
+      "acceptance": "稳定采样不因跨帧误用遮罩消失，局部动态、全帧噪声及重采样对照用例通过。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T08",
+      "name": "标准验证入口",
+      "description": "标准入口总是执行构建及四套 runner，输入缺失或检查失败立即返回非零状态。",
+      "priority": "P1",
+      "dependencies": [],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t08",
+      "acceptance": "根目录完整执行。错误目录、缺清单、缺测试和 runner 失败均实际返回非零退出码。",
+      "evidence": ""
+    },
+    {
+      "id": "V101-T09",
+      "name": "发布候选验收",
+      "description": "保证应用包、DMG 和校验值成组更新，完成真机矩阵及候选文档同步。",
+      "priority": "P1",
+      "dependencies": [
+        "V101-T01",
+        "V101-T02",
+        "V101-T03",
+        "V101-T04",
+        "V101-T05",
+        "V101-T06",
+        "V101-T07",
+        "V101-T08"
+      ],
+      "status": "not-started",
+      "spec": "docs/V1_0_1_PLAN.md#v101-t09",
+      "acceptance": "打包失败保留旧应用包、DMG 及对应校验值。v1.0.1（10）候选通过版本、签名、许可证、校验值和真机矩阵检查。",
+      "evidence": ""
     }
   ]
 }
