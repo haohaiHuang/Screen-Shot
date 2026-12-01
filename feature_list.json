@@ -74,10 +74,10 @@
       "description": "先在目标卷暂存并校验 PNG，再提交新建或覆盖。",
       "priority": "P0",
       "dependencies": [],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/V1_0_1_PLAN.md#v101-t01",
       "acceptance": "短写及替换失败后原文件保持逐字节一致。正常新建与覆盖可完整解码，取消和重试符合现有操作状态。",
-      "evidence": ""
+      "evidence": "2026-12-01，macOS 26.7.4 (25G422)、Swift 6.4.2。基线 e53035a（含远端 cf7cfd1）：隔离进程对 WindowCapture 原有 ImageIO 写入路径施加 RLIMIT_FSIZE=1，覆盖和新建均报告成功但只写入 1 字节。修复后用相同限制复测生产 PNG 写入路径，覆盖和新建均报错，原 PNG 的 279 字节完全保留，无新目标或暂存文件。swift run ExportTests 退出 0：覆盖单字节短写、缺少结尾、尺寸不符、锁定目标导致替换失败、正常新建和重试覆盖、暂存清理，以及取消保留前次反馈与失败后可重试的状态。./init.sh 退出 0，构建和四套 runner 通过。保存面板真机交互由 V101-T09 复核。"
     },
     {
       "id": "V101-T02",

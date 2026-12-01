@@ -1,6 +1,6 @@
 import Foundation
 import AppKit
-import ImageIO
+import ImageExport
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
@@ -33,15 +33,7 @@ enum WindowCapture {
 
         guard await panel.begin() == .OK, let url = panel.url else { return nil }
 
-        guard let destination = CGImageDestinationCreateWithURL(
-            url as CFURL, UTType.png.identifier as CFString, 1, nil
-        ) else {
-            throw CocoaError(.fileWriteUnsupportedScheme)
-        }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+        try PNGExport.write(image, to: url)
         return url
     }
 

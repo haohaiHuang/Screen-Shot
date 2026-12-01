@@ -12,7 +12,8 @@
 | 窗口目录 | `Sources/ScreenShot/WindowPicker/WindowCatalog.swift` | 枚举可见窗口并生成缩略图 |
 | 窗口选择器 | `Sources/ScreenShot/WindowPicker/WindowPickerView.swift` | 展示、刷新和选择目标窗口 |
 | 权限状态核心 | `Sources/CapturePermission/CapturePermission.swift` | 屏幕录制权限状态、重检协调与错误分类 |
-| 静态捕获/保存 | `Sources/ScreenShot/Capture/WindowCapture.swift` | Retina 静态截图、NSSavePanel、PNG 编码 |
+| 静态捕获/保存 | `Sources/ScreenShot/Capture/WindowCapture.swift` | Retina 静态截图、NSSavePanel |
+| PNG 写入 | `Sources/ImageExport/PNGExport.swift` | 同卷暂存、完整解码校验、原子提交 |
 | 剪贴板导出 | `Sources/ImageExport/ImageClipboard.swift` | 将最终 CGImage 写入 macOS 系统剪贴板 |
 | 导出状态核心 | `Sources/ImageExport/ExportOperationState.swift` | 保存/复制的进行中、成功、取消、失败与重试状态 |
 | 帧流 | `Sources/ScreenShot/CaptureEngine/FrameCapture.swift` | 以约 10fps 从 SCStream 产出有序、可抛错的捕获帧 |
@@ -190,6 +191,9 @@ dy 行偏移，同坐标遮蔽会误毁静态配准证据（实测 dy 由 150 �
 保存期间两个导出按钮均禁用并显示进度。用户取消面板会退出保存中状态，但不显示
 失败，也不覆盖此前的成功反馈。
 
+PNG 先写到目标目录所在卷，校验文件结尾并按预期尺寸完整解码后才原子更新目标。
+写入、校验或替换失败时保留已有文件，清理本次暂存文件。
+
 保存和复制失败会记录操作类型与底层原因，按钮随即恢复，可直接重试；成功反馈包含
 文件名（保存）以及最终图像的像素宽高。剪贴板写入仍在 MainActor 同步完成，并由
 独立 pasteboard 回归验证写入—读回尺寸不变。
@@ -212,6 +216,7 @@ dy 行偏移，同坐标遮蔽会误毁静态配准证据（实测 dy 由 150 �
 - 固定区超过窗口 1/3 的多栏页面与 macOS 圆角接缝
 - 固定顶部、侧栏和页面背景锁零时的运动内容自举
 - 剪贴板图像写入—读回及像素尺寸保持
+- PNG 短写、新建与覆盖、替换失败保护、暂存清理及重试
 - 保存进行中防重入、取消保留旧结果、保存/复制失败重试和成功元数据
 - 捕获生命周期转换、重复操作幂等、完成/失败原因和窗口尺寸锁定
 - 权限授权、拒绝、撤销、重检合并、真实枚举许可和普通错误分类

@@ -1,12 +1,13 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ImageIO
 import ImageExport
 
 @main
 struct ExportTestRunner {
     @MainActor
-    static func main() {
+    static func main() throws {
         print("--- 导出操作状态 ---")
         var operation = ExportOperationState()
         check(!operation.isSaving, "初始状态未在保存")
@@ -60,7 +61,6 @@ struct ExportTestRunner {
             "复制失败后可重试并显示像素尺寸"
         )
 
-        print("--- 剪贴板图像尺寸 ---")
         let width = 37
         let height = 61
         guard
@@ -84,6 +84,9 @@ struct ExportTestRunner {
             fail("无法生成测试图像")
         }
 
+        try verifyPNGSaving(image)
+
+        print("--- 剪贴板图像尺寸 ---")
         let name = NSPasteboard.Name("ScreenShot.ExportTests.\(UUID().uuidString)")
         let pasteboard = NSPasteboard(name: name)
         guard ImageClipboard.copy(image, to: pasteboard) else {
@@ -108,6 +111,87 @@ struct ExportTestRunner {
         print("PASS  剪贴板图像写入并读回")
         print("PASS  像素尺寸 \(width)×\(height) 保持不变")
         print("ALL EXPORT TESTS PASSED")
+    }
+
+    private static func verifyPNGSaving(_ image: CGImage) throws {
+        print("--- PNG 安全保存 ---")
+        let files = FileManager.default
+        let directory = files.temporaryDirectory
+            .appendingPathComponent("ScreenShot.ExportTests.\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: directory) }
+
+        let existing = directory.appendingPathComponent("旧 图 #1.png")
+        let fresh = directory.appendingPathComponent("新图.png")
+        guard let replacement = image.cropping(to: CGRect(x: 0, y: 0, width: 19, height: 29)) else {
+            fail("无法生成覆盖用图像")
+        }
+
+        try PNGExport.write(image, to: existing)
+        checkPNG(at: existing, matching: image, "正常新建 PNG 可完整解码且尺寸正确")
+        let original = try Data(contentsOf: existing)
+
+        for target in [existing, fresh] {
+            try checkRejectedPNG(Data([0x89]), image: replacement, target: target)
+        }
+        let afterShortWrite = try Data(contentsOf: existing)
+        check(afterShortWrite == original, "短写被拒绝，已有 PNG 逐字节保持不变")
+        check(!files.fileExists(atPath: fresh.path), "短写被拒绝，新目标未创建")
+
+        try checkRejectedPNG(original.dropLast(), image: image, target: fresh)
+        check(!files.fileExists(atPath: fresh.path), "只有结尾字节缺失的 PNG 也被拒绝")
+        try checkRejectedPNG(original, image: replacement, target: fresh)
+        check(!files.fileExists(atPath: fresh.path), "可解码但尺寸不符的 PNG 被拒绝")
+
+        // 模拟保存面板确认后，目标已被锁定，实际文件系统拒绝替换。
+        var lockedURL = existing
+        var attributes = URLResourceValues()
+        attributes.isUserImmutable = true
+        try lockedURL.setResourceValues(attributes)
+        defer {
+            attributes.isUserImmutable = false
+            try? lockedURL.setResourceValues(attributes)
+        }
+        do {
+            try PNGExport.write(replacement, to: existing)
+            fail("替换锁定的文件应失败")
+        } catch let error as NSError {
+            check(error.domain == NSPOSIXErrorDomain, "已验证的 PNG 在提交环节被文件系统拒绝")
+        }
+        let afterFailedReplacement = try Data(contentsOf: existing)
+        check(afterFailedReplacement == original, "替换失败后原 PNG 逐字节保持不变")
+        let afterFailures = try files.contentsOfDirectory(atPath: directory.path)
+        check(afterFailures == [existing.lastPathComponent], "多次失败后暂存文件全部清理")
+
+        attributes.isUserImmutable = false
+        try lockedURL.setResourceValues(attributes)
+        try PNGExport.write(replacement, to: existing)
+        checkPNG(at: existing, matching: replacement, "解除锁定后重试并覆盖为完整 PNG")
+        let afterRetry = try files.contentsOfDirectory(atPath: directory.path)
+        check(afterRetry == [existing.lastPathComponent], "保存成功后暂存目录已清理")
+    }
+
+    private static func checkRejectedPNG(_ data: Data, image: CGImage, target: URL) throws {
+        do {
+            try PNGExport.write(image, to: target) { _, stagedURL in
+                // 复现 ImageIO 报告写入成功，但实际只写入部分字节的情况。
+                try data.write(to: stagedURL)
+            }
+            fail("无效暂存 PNG 应被拒绝：\(target.lastPathComponent)")
+        } catch let error as CocoaError where error.code == .fileReadCorruptFile {
+            return
+        }
+    }
+
+    private static func checkPNG(at url: URL, matching image: CGImage, _ message: String) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              decoded.width == image.width, decoded.height == image.height,
+              decoded.dataProvider?.data != nil
+        else {
+            fail(message)
+        }
+        print("PASS  \(message)")
     }
 
     private static func check(_ condition: @autoclosure () -> Bool, _ message: String) {
