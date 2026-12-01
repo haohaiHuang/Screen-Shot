@@ -72,5 +72,30 @@ if [[ -e "$app_bundle" ]]; then
 fi
 mv "$staging_app" "$app_bundle"
 
+# ─── 可选:打包分发 DMG(默认开启,MAKE_DMG=0 关闭)────────────────
+if [[ "${MAKE_DMG:-1}" != "0" ]]; then
+  app_version="$(plutil -extract CFBundleShortVersionString raw -o - "$info_plist")"
+  dmg_path="$output_root/Screen-Shot-$app_version.dmg"
+  echo ""
+  echo "=== 构建 DMG: $dmg_path ==="
+  dmg_stage="$(mktemp -d "${TMPDIR:-/tmp}/screen-shot-dmg.XXXXXX")"
+  /bin/cp -R "$app_bundle" "$dmg_stage/Screen-Shot.app"
+  /bin/ln -s /Applications "$dmg_stage/Applications"
+  /bin/rm -f "$dmg_path"
+  hdiutil create \
+    -volname "Screen-Shot" \
+    -srcfolder "$dmg_stage" \
+    -ov -format UDZO \
+    "$dmg_path" >/dev/null
+  /bin/rm -rf "$dmg_stage"
+  if [[ ! -f "$dmg_path" ]]; then
+    echo "ERROR: DMG 生成失败：$dmg_path" >&2
+    exit 1
+  fi
+  shasum -a 256 "$dmg_path" >"$dmg_path.sha256"
+  echo "DMG: $dmg_path"
+  echo "SHA256: $(awk '{print $1}' "$dmg_path.sha256")"
+fi
+
 echo "Bundle ID: $bundle_id"
 echo "App: $app_bundle"
