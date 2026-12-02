@@ -48,6 +48,7 @@ package final class StitchSession: ObservableObject {
     private var qualityTracker = StitchQualityTracker()
     /// 结束后缓存的全分辨率长图
     private var finalImage: CGImage?
+    private var tailIncomplete = false
 
     package var totalHeight: Int { stitcher.usedHeight }
     var sourceWidth: Int { stitcher.sourceWidth }
@@ -55,10 +56,14 @@ package final class StitchSession: ObservableObject {
     var isSaving: Bool { exportOperation.isSaving }
     var exportMessage: String? { exportOperation.feedback?.message }
     var exportFeedbackIsFailure: Bool { exportOperation.feedback?.isFailure == true }
-    var stateMessage: String? {
+    package var stateMessage: String? {
         switch state {
+        case .finished(.heightLimit) where tailIncomplete:
+            "已达到 40,000px 长图高度上限并自动结束，可导出当前结果。末尾可能不完整。"
         case .finished(.heightLimit):
             "已达到 40,000px 长图高度上限并自动结束，可导出当前结果。"
+        case .finished(.user) where tailIncomplete:
+            "末尾可能不完整，已保留可确认的正文。"
         default:
             nil
         }
@@ -189,10 +194,11 @@ package final class StitchSession: ObservableObject {
 
     private func complete(_ reason: CaptureCompletionReason) {
         if reason != .cancelled {
-            guard let image = stitcher.stitchedImage() else {
+            guard let (image, tailIncomplete) = stitcher.stitchedResult() else {
                 fail(.noFrames)
                 return
             }
+            self.tailIncomplete = tailIncomplete
             finalImage = image
             preview = image
         }

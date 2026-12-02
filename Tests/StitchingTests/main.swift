@@ -442,6 +442,56 @@ do {
         check(false, "高估场景拼接未产出图像")
     }
 
+    print("--- V101-T05 底边估计下降后的接缝 ---")
+    var seamSource = tallRows
+    for consecutiveRows in [560..<568, 692..<700] {
+        for y in consecutiveRows {
+            seamSource.replaceSubrange(y * bpr..<(y + 1) * bpr, with: noiseRow(7))
+        }
+    }
+    for y in 0..<800 {
+        // 给每个源行独立指纹，避开底边测量每 8 px 的取样点。
+        seamSource[y * bpr + 4] = UInt8(y % 256)
+        seamSource[y * bpr + 5] = UInt8(y / 256)
+    }
+    func seamFrame(_ offset: Int) -> CGImage {
+        var bytes = Array(seamSource[offset * bpr..<(offset + wContentH) * bpr])
+        for row in 0..<wMargin { bytes += marginRowBytes(row, seed: offset) }
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+    func appStitcher(safety: Int) -> VisionStitcher {
+        let stitcher = VisionStitcher()
+        stitcher.cropsStaticSides = true
+        stitcher.preservesStaticSides = true
+        stitcher.staticSideContentPadding = 24
+        stitcher.bottomSafetyInset = safety
+        return stitcher
+    }
+
+    let seamFrames = [0, 132, 222].map(seamFrame)
+    let measuredMargins = zip(seamFrames, seamFrames.dropFirst()).map {
+        TranslationMeasurer.measureStaticBottom(previous: $0, current: $1, maxHeight: frameHeight / 4)
+    }
+    check(measuredMargins == [40, 32], "T05 底边估计 40 → 32 px", "实际值 \(measuredMargins)")
+    let seamStitcher = appStitcher(safety: 72)
+    _ = try seamStitcher.appendFrame(seamFrames[0])
+    let firstSeamAppend = try seamStitcher.appendFrame(seamFrames[1])
+    check(seamStitcher.usedHeight == 620, "T05 首次追加验证到源行 619", "高度 \(seamStitcher.usedHeight)，事件 \(firstSeamAppend)")
+    let secondSeamAppend = try seamStitcher.appendFrame(seamFrames[2])
+    check(seamStitcher.usedHeight == 718, "T05 第二次追加连续覆盖源行 620–717",
+          "高度 \(seamStitcher.usedHeight)，事件 \(secondSeamAppend)")
+    if let image = seamStitcher.stitchedImage(), image.width == width {
+        let rows = topDownRows(image)
+        check(rows == Array(seamSource.prefix(718 * bpr)), "T05 接缝成品与源图逐像素一致")
+        for y in 620..<628 {
+            let sourceRow = seamSource[y * bpr..<(y + 1) * bpr]
+            let matches = (0..<image.height).filter { rows[$0 * bpr..<($0 + 1) * bpr] == sourceRow }
+            check(matches == [y], "T05 源行 \(y) 恰好出现一次", "实际行号 \(matches)")
+        }
+    } else {
+        check(false, "T05 接缝输出尺寸足以核对源像素")
+    }
+
     // 9) 固定左右栏：浏览器侧栏/窗口边框不随页面滚动，不应进入每个追加 strip。
     // 真机缺陷表现为左下链接预览地址和两侧圆角在每道接缝重复。
     print("--- 固定左右栏裁剪 ---")
@@ -494,8 +544,8 @@ do {
             "实际宽度 \(immediateImage.width)"
         )
         check(
-            immediateImage.height == immediateVerifiedHeight,
-            "T02 证据不足时保留已验证高度",
+            immediateVerifiedHeight == 588 && immediateImage.height == 600,
+            "T02 立即结束只补回前帧也覆盖的 12 行",
             "图像 \(immediateImage.height)，已验证 \(immediateVerifiedHeight)"
         )
         check(
@@ -513,9 +563,9 @@ do {
             "T02 自动侧裁补回边缘没有透明列"
         )
         let centerPixel = sideFrameWidth / 2 * 4
-        if immediateImage.width == sideFrameWidth && immediateImage.height > 587 {
-            for (outputY, sourceY) in [(527, 527), (528, 528), (immediateImage.height - 1, 587)] {
-                let outputOffset = outputY * sideFrameWidth * 4 + centerPixel
+        if immediateImage.width == sideFrameWidth && immediateImage.height == 600 {
+            for sourceY in [527, 528, 587, 599] {
+                let outputOffset = sourceY * sideFrameWidth * 4 + centerPixel
                 let sourceOffset = sourceY * bpr + (centerPixel - sideLeft * 4)
                 check(
                     Array(immediatePixels[outputOffset..<(outputOffset + 4)])
@@ -594,7 +644,7 @@ do {
         if let recoveredImage {
             let recoveredPixels = topDownRows(recoveredImage)
             check(
-                recoveredImage.height > verifiedHeightBeforeRecovery,
+                recoveredImage.height == verifiedHeightBeforeRecovery + 12,
                 "T02 有效尾部证据可生成独立补回结果"
             )
             check(
@@ -611,14 +661,13 @@ do {
                 "T02 补回不修改预览画布"
             )
             let sourceRecovery = sideFrames[1].cropping(
-                to: CGRect(x: 0, y: frameHeight - 72, width: sideFrameWidth, height: 72)
+                to: CGRect(x: 0, y: frameHeight - 72, width: sideFrameWidth, height: 12)
             )!
             let sourceRecoveryPixels = topDownRows(sourceRecovery)
-            if recoveredImage.width == sideFrameWidth && recoveredImage.height >= 72 {
-                let recoveryStart = recoveredImage.height - 72
+            if recoveredImage.width == sideFrameWidth && recoveredImage.height >= verifiedHeightBeforeRecovery + 12 {
                 check(
-                    (0..<72).allSatisfy { row in
-                        let output = (recoveryStart + row) * sideFrameWidth * 4
+                    (0..<12).allSatisfy { row in
+                        let output = (verifiedHeightBeforeRecovery + row) * sideFrameWidth * 4
                         let source = row * sideFrameWidth * 4
                         return recoveredPixels[(output + centerPixel)..<(output + centerPixel + 4)]
                             == sourceRecoveryPixels[(source + centerPixel)..<(source + centerPixel + 4)]
@@ -1317,61 +1366,123 @@ do {
         "周期锁定后同基准相近 dy 的重测维持拒绝"
     )
 
-    // 15) 底部安全区内容补回（V1-T02）：捕获期间 bottomSafetyInset 排除了页面尾部
-    // 可能的浮动元素，但也牺牲了真实内容。结束时若底部区域在多帧间稳定
-    // （无浮动元素），则把被安全区排除的稳定内容补回长图。
-    print("--- 底部安全区内容补回 ---")
-    let bottomBarHeight = 60
-    let bottomSafety = 72
-    let bottomFrameH = 400
-    func bottomRecoveryFrame(_ offset: Int) -> CGImage {
-        let contentH = bottomFrameH - bottomBarHeight
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(bpr * bottomFrameH)
-        for y in offset..<(offset + contentH) {
-            bytes.append(contentsOf: tallRows[(y * bpr)..<((y + 1) * bpr)])
+    print("--- V101-T05 底部安全区内容补回 ---")
+    let tailBarHeight = 60
+    let tailSafety = 72
+    let tailContentHeight = frameHeight - tailBarHeight
+    let tailOverlayY = 510
+    let tailOverlayColor: [UInt8] = [255, 0, 251, 255]
+    func tailFrame(_ offset: Int, hasOverlay: Bool = false, barChanges: Bool = false) -> CGImage {
+        var bytes = Array(tallRows[offset * bpr..<(offset + tailContentHeight) * bpr])
+        for row in 0..<tailBarHeight {
+            bytes += marginRowBytes(row, seed: offset)
         }
-        for _ in 0..<bottomBarHeight {
-            for _ in 0..<width {
-                bytes.append(contentsOf: [180, 180, 180, 255])
+        if hasOverlay {
+            for y in tailOverlayY..<(tailOverlayY + 10) {
+                for x in 173..<217 {
+                    let pixel = y * bpr + x * 4
+                    bytes.replaceSubrange(pixel..<(pixel + 4), with: tailOverlayColor)
+                }
             }
         }
-        return imageFromBytes(bytes, width: width, height: bottomFrameH)
-    }
-    let bottomRecoveryStitcher = VisionStitcher()
-    bottomRecoveryStitcher.bottomSafetyInset = bottomSafety
-    let bottomRecoveryOffsets = [0, 100, 200, 300, 350, 380, 395]
-    for offset in bottomRecoveryOffsets {
-        _ = try bottomRecoveryStitcher.appendFrame(bottomRecoveryFrame(offset))
-    }
-    if let bottomRecoveryImage = bottomRecoveryStitcher.stitchedImage() {
-        let noSafetyStitcher = VisionStitcher()
-        noSafetyStitcher.bottomSafetyInset = 0
-        for offset in bottomRecoveryOffsets {
-            _ = try noSafetyStitcher.appendFrame(bottomRecoveryFrame(offset))
-        }
-        let noSafetyHeight = noSafetyStitcher.stitchedImage()?.height ?? 0
-        let heightDiff = noSafetyHeight - bottomRecoveryImage.height
-        check(
-            heightDiff <= bottomSafety + 4,
-            "底部补回后高度接近无安全区",
-            "补回: \(bottomRecoveryImage.height), 无安全区: \(noSafetyHeight), 差: \(heightDiff)"
-        )
-        let brPixels = topDownRows(bottomRecoveryImage)
-        var barPixels = 0
-        for i in stride(from: 0, to: brPixels.count, by: 4) {
-            if brPixels[i] == 180 && brPixels[i+1] == 180 && brPixels[i+2] == 180 {
-                barPixels += 1
+        if barChanges {
+            for x in 0..<width {
+                let pixel = (frameHeight - 1) * bpr + x * 4
+                // 底栏末行色相变化，亮度大致不变，避免影响静止帧的配准位移。
+                bytes[pixel] += 48
+                bytes[pixel + 1] -= 25
             }
         }
-        let barMax = width * bottomBarHeight + width * 20
-        check(
-            barPixels <= barMax,
-            "底栏未被重复拼入",
-            "底栏像素: \(barPixels), 上限: \(barMax)"
-        )
+        return imageFromBytes(bytes, width: width, height: frameHeight)
+    }
+
+    let tailOffsets = [0, 60, 75]
+    let noSafety = appStitcher(safety: 0)
+    let withSafety = appStitcher(safety: tailSafety)
+    for offset in tailOffsets {
+        _ = try noSafety.appendFrame(tailFrame(offset))
+        _ = try withSafety.appendFrame(tailFrame(offset))
+    }
+    let lastOffset = tailOffsets.last!
+    let stopFrame = tailFrame(lastOffset)
+    _ = try withSafety.appendFrame(stopFrame)
+    _ = try withSafety.appendFrame(stopFrame)
+    let provenEnd = tailOffsets[1] + tailContentHeight
+    let verifiedEnd = lastOffset + tailContentHeight - tailSafety
+    check(withSafety.usedHeight == verifiedEnd, "T05 72 px 安全区的已追加高度")
+    if let control = noSafety.stitchedImage(), let recovered = withSafety.stitchedImage() {
+        let controlPixels = topDownRows(control)
+        let recoveredPixels = topDownRows(recovered)
+        check(control.width == width && control.height == lastOffset + tailContentHeight
+              && controlPixels == Array(tallRows.prefix(control.height * bpr)),
+              "T05 无安全区对照逐像素匹配源图", "实际高度 \(control.height)")
+        check(recovered.width == width && recovered.height == provenEnd
+              && recoveredPixels == Array(controlPixels.prefix(provenEnd * bpr)),
+              "T05 停止后逐像素补回两帧共享的 57 行", "成品 \(recovered.height)，期望 \(provenEnd)")
+        check(withSafety.stitchedImage().map(topDownRows) == recoveredPixels
+              && withSafety.usedHeight == verifiedEnd,
+              "T05 重复生成保持结果像素和采集画布高度")
     } else {
-        check(false, "底部补回场景未产出图像")
+        check(false, "T05 72 px 安全区与无安全区均能生成成品")
+    }
+
+    let withOverlay = appStitcher(safety: tailSafety)
+    for offset in tailOffsets {
+        _ = try withOverlay.appendFrame(tailFrame(offset, hasOverlay: offset == lastOffset))
+    }
+    let stoppedOverlay = try withOverlay.appendFrame(tailFrame(lastOffset, hasOverlay: true, barChanges: true))
+    if case .discarded = stoppedOverlay {
+        check(true, "T05 带浮层的静止帧不追加")
+    } else {
+        check(false, "T05 带浮层的静止帧不追加", "实际事件 \(stoppedOverlay)")
+    }
+    if let image = withOverlay.stitchedImage() {
+        let pixels = topDownRows(image)
+        let overlayCount = stride(from: 0, to: pixels.count, by: 4).count {
+            pixels[$0..<($0 + 4)].elementsEqual(tailOverlayColor)
+        }
+        let overlayStart = lastOffset + tailOverlayY
+        check(overlayCount == 0, "T05 成品排除旧 16 px 抽样带外的浮层",
+              "实际含 \(overlayCount) 个浮层像素")
+        check(image.height == overlayStart && pixels == Array(tallRows.prefix(overlayStart * bpr)),
+              "T05 浮层之前的连续正文逐像素一致", "成品 \(image.height)，期望 \(overlayStart)")
+    } else {
+        check(false, "T05 有浮层时仍能生成已验证成品")
+    }
+
+    // 两张配准帧里的同屏白色浮层会盖住正文。正文背景与浮层前缘同色时，
+    // 仅比较对齐后的整行会放过持续被遮住的局部像素。
+    let persistentX = 173..<217
+    let white: [UInt8] = [255, 255, 255, 255]
+    let whitePageRows = (lastOffset + tailOverlayY - 15)..<(lastOffset + tailOverlayY)
+    var persistentSource = tallRows
+    for y in whitePageRows {
+        for x in persistentX {
+            let pixel = y * bpr + x * 4
+            persistentSource.replaceSubrange(pixel..<(pixel + 4), with: white)
+        }
+    }
+    let persistentOverlay = appStitcher(safety: tailSafety)
+    for offset in tailOffsets {
+        var pixels = topDownRows(tailFrame(offset))
+        pixels.replaceSubrange(0..<tailContentHeight * bpr,
+                               with: persistentSource[offset * bpr..<(offset + tailContentHeight) * bpr])
+        for y in tailOverlayY..<(tailOverlayY + 30) {
+            for x in persistentX {
+                let pixel = y * bpr + x * 4
+                pixels.replaceSubrange(pixel..<(pixel + 4), with: white)
+            }
+        }
+        _ = try persistentOverlay.appendFrame(imageFromBytes(pixels, width: width, height: frameHeight))
+    }
+    if let image = persistentOverlay.stitchedImage() {
+        check(persistentOverlay.usedHeight == verifiedEnd
+              && image.height >= verifiedEnd && image.height <= lastOffset + tailOverlayY
+              && topDownRows(image) == Array(persistentSource.prefix(image.height * bpr)),
+              "T05 持续浮层与正文背景同色时仍保留未被覆盖的正文",
+              "已验证 \(persistentOverlay.usedHeight)，成品 \(image.height)")
+    } else {
+        check(false, "T05 持续浮层场景保留已验证成品")
     }
 
     // 16) 极端低纹理场景（V1-T03）：大面积白色/浅灰背景，少量灰色横条模拟文字行，

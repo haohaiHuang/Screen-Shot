@@ -371,7 +371,7 @@ public enum TranslationMeasurer {
         measuredStaticBottom(previous: previous, current: current, maxHeight: maxHeight, tolerance: tolerance) ?? 0
     }
 
-    fileprivate static func measuredStaticBottom(
+    private static func measuredStaticBottom(
         previous: CGImage, current: CGImage, maxHeight: Int, tolerance: Double
     ) -> Int? {
         guard previous.width == current.width, previous.height == current.height,
@@ -637,8 +637,8 @@ public final class VisionStitcher {
     private var trackerWidth = 0
     private var trackerHeight = 0
 
-    /// 近期成功追加的 newPixels（最多保留 8 次），供周期锁探针估计近期滚动速度
-    private var recentAppendedPixels: [Int] = []
+    /// 近期成功提交的位移（最多保留 8 次），供周期锁探针估计近期滚动速度
+    private var recentShifts: [Int] = []
     /// 最近一次周期锁定记录（配准基准帧引用 + 锁定 dy）。拒绝后基准不变，
     /// Vision 对同一基准往往再次锁定同一周期倍数（083213：157/158 帧重测仍报
     /// 470），而重测帧对的误差分辨力随累计位移退化（错位趋近相邻周期，159 帧
@@ -648,11 +648,12 @@ public final class VisionStitcher {
 
     /// 两条配准路径共用的基准：首帧或最后一次成功追加的帧。
     private var committedFrame: CGImage?
-    /// 最近一次送入的活动区帧，用于结束时底部内容补回
-    private var lastCapturedFrame: CGImage?
+    /// 上一次成功配准所用的前帧和整数位移，供结束时核对同一源行。
+    private var tailReference: (frame: CGImage, dy: Int)?
     public private(set) var sourceWidth = 0
     private var cropLeft = 0
     private var cropRight = 0
+    private var tailMotionColumns = 0..<0
     private var geometryLocked = false
     private var initialHeight = 0
     private var fullInitialFrame: CGImage?
@@ -661,6 +662,7 @@ public final class VisionStitcher {
 
     // 全分辨率画布：内容顶对齐（CG 坐标原点在左下，顶部 = 高 y 处）
     private var canvas: CGContext?
+    /// 正文从首帧活动区顶端的源行 0 开始，画布高度即下一条待验证的源行。
     public private(set) var usedHeight = 0
 
     // 预览画布（同布局，缩放绘制）
@@ -674,7 +676,7 @@ public final class VisionStitcher {
     /// 会话级稳定边距（历史最小值）。单对实测值恒 ≥ 真实边距——边距行像素严格静止
     /// 必然被计入，而上方均匀内容行（白色段落间距等）可能被 coincidentally 判为静态
     /// 造成高估（真机实测单对值在 8~53 间波动）；取最小值即收敛到真实边距。
-    /// 高估会让 strip 起点上移：接缝处重复已拼行、漏掉真正的新行（鬼影/重复行根因）
+    /// 只用来确定本帧正文末端，接缝起点始终锚定在已验证正文末端。
     private var stableMargin: Int?
 
     public private(set) var segmentCount = 0
@@ -729,11 +731,6 @@ public final class VisionStitcher {
             }
             current = cropped
         }
-        var keepCapturedFrame = true
-        defer {
-            if keepCapturedFrame { lastCapturedFrame = current }
-        }
-
         var registration = try measureWithMovingContentFallback(
             previous: previous,
             current: current
@@ -826,11 +823,11 @@ public final class VisionStitcher {
             // 避免首屏末尾残留浏览器底框，而后续 strip 已裁边造成第一道断层。
             // 预留首次条带的空间，几何重建和首次追加之间不会需要再分配画布。
             guard startSession(with: initial, reserving: croppedCurrent.height) else {
-                keepCapturedFrame = false
                 throw StitchError.canvasAllocationFailed
             }
             cropLeft = left
             cropRight = right
+            tailMotionColumns = (detectedLeft - left)..<(croppedCurrent.width - (detectedRight - right))
             stableMargin = measured
             geometryLocked = true
             previous = croppedPrevious
@@ -858,52 +855,14 @@ public final class VisionStitcher {
             }
         }
 
-        // 亚像素累计：总长 = 首帧高 + round(累计位移)，每缝误差 ≤0.5px 且不漂移
+        // 亚像素位移在同一源图坐标累计。配准位移与条带高度会因裁边变化而相差数行。
         let proposedCumulative = cumulativeShift + m.dy
-        let newPixels = Int((Double(initialHeight) + proposedCumulative).rounded()) - usedHeight
-        guard newPixels >= 1 else {
+        let sourceTop = Int(proposedCumulative.rounded())
+        let dy = sourceTop - Int(cumulativeShift.rounded())
+        guard dy >= 1 else {
             return .discarded(dy: m.dy)
         }
-        guard usedHeight + newPixels <= maxTotalHeight else {
-            return .limitReached(totalHeight: usedHeight)
-        }
-        // 持续动态区域学习：只要本轮位移可信，无论校验是否通过都按对齐结果观测，
-        // 校验失败对往往正是动态内容导致的，恰好是检测器最需要学习的样本。
-        var tracker = ensureDynamicTracker(width: current.width, height: current.height)
-        tracker?.recordAlignedOverlap(previous: previous, current: current, dy: newPixels)
-        // 周期锁定守卫（083213）：页面内容以固定周期自相似时，Vision 可能越过真实
-        // 小位移锁到周期倍数。拒绝后下一帧与同一提交基准重测——
-        // 周期内容使 Vision 往往再次锁定同一倍数，且此时逐像素校验可能恰好通过
-        // （真机 157/168 帧），故守卫必须独立于校验/重采样通道先行拦截所有追加路径。
-        if isPeriodLocked(previous: previous, current: current, dy: newPixels) {
-            return .verificationFailed(dy: m.dy)
-        }
-        if let tracker {
-            dynamicTracker = tracker
-            let unstable = tracker.frozenFraction > maxDynamicFraction
-            if unstable && !isResampledStream(previous: previous, current: current, dy: newPixels, m: m) {
-                // 整帧几乎都在动（如镜像视频流）：不产出错图，等画面稳定后自动恢复
-                return .unstableContent(dy: m.dy)
-            }
-        }
-        // 运动兜底已通过两级位移一致性、水平漂移、置信度和重叠门禁；
-        // 固定背景或视频会让逐像素校验必然失败，因此仅普通配准继续使用像素校验。
-        // 冻结的动态图块从校验抽样中排除，避免视频/GIF 反复触发误判丢帧。
-        // 像素校验失败时，重采样流（镜像窗口等插值+压缩内容）走高置信度均匀误差通道。
-        let overlapVerified = registration.usedMovingContent
-            || TranslationMeasurer.verifyOverlap(
-                previous: previous,
-                current: current,
-                dy: newPixels,
-                excluding: dynamicTracker
-            )
-            || isResampledStream(previous: previous, current: current, dy: newPixels, m: m)
-        guard overlapVerified else {
-            return .verificationFailed(dy: m.dy)
-        }
 
-        // 新内容 = 底部静态边距之上的 newPixels 行（边距不随内容滚动，取帧底会重复拼入）
-        // 边距取会话稳定值（历史最小）：单对实测可能被均匀内容行高估，直接用会错位接缝
         let staticBottom: Int
         var proposedMargin = stableMargin
         if let userInsets = userDefinedInsets, userInsets.bottom > 0 {
@@ -917,16 +876,54 @@ public final class VisionStitcher {
             proposedMargin = stableMeasured
             staticBottom = effectiveBottomInset(measured: stableMeasured, frameHeight: current.height)
         }
-        let stripTop = current.height - staticBottom - newPixels
-        guard stripTop >= 0 else {
+        let stripTop = usedHeight - sourceTop
+        let newPixels = current.height - staticBottom - stripTop
+        guard stripTop >= 0, newPixels > 0 else {
             return .discarded(dy: m.dy)
         }
+        guard usedHeight + newPixels <= maxTotalHeight else {
+            return .limitReached(totalHeight: usedHeight)
+        }
+        // 持续动态区域学习：只要本轮位移可信，无论校验是否通过都按对齐结果观测，
+        // 校验失败对往往正是动态内容导致的，恰好是检测器最需要学习的样本。
+        var tracker = ensureDynamicTracker(width: current.width, height: current.height)
+        tracker?.recordAlignedOverlap(previous: previous, current: current, dy: dy)
+        // 周期锁定守卫（083213）：页面内容以固定周期自相似时，Vision 可能越过真实
+        // 小位移锁到周期倍数。拒绝后下一帧与同一提交基准重测——
+        // 周期内容使 Vision 往往再次锁定同一倍数，且此时逐像素校验可能恰好通过
+        // （真机 157/168 帧），故守卫必须独立于校验/重采样通道先行拦截所有追加路径。
+        if isPeriodLocked(previous: previous, current: current, dy: dy) {
+            return .verificationFailed(dy: m.dy)
+        }
+        if let tracker {
+            dynamicTracker = tracker
+            let unstable = tracker.frozenFraction > maxDynamicFraction
+            if unstable && !isResampledStream(previous: previous, current: current, dy: dy, m: m) {
+                // 整帧几乎都在动（如镜像视频流）：不产出错图，等画面稳定后自动恢复
+                return .unstableContent(dy: m.dy)
+            }
+        }
+        // 运动兜底已通过两级位移一致性、水平漂移、置信度和重叠门禁；
+        // 固定背景或视频会让逐像素校验必然失败，因此仅普通配准继续使用像素校验。
+        // 冻结的动态图块从校验抽样中排除，避免视频/GIF 反复触发误判丢帧。
+        // 像素校验失败时，重采样流（镜像窗口等插值+压缩内容）走高置信度均匀误差通道。
+        let overlapVerified = registration.usedMovingContent
+            || TranslationMeasurer.verifyOverlap(
+                previous: previous,
+                current: current,
+                dy: dy,
+                excluding: dynamicTracker
+            )
+            || isResampledStream(previous: previous, current: current, dy: dy, m: m)
+        guard overlapVerified else {
+            return .verificationFailed(dy: m.dy)
+        }
+
         let stripRect = CGRect(x: 0, y: stripTop, width: current.width, height: newPixels)
         guard let strip = current.cropping(to: stripRect) else {
             throw StitchError.registrationFailed
         }
         guard growIfNeeded(additionalHeight: newPixels) else {
-            keepCapturedFrame = false
             throw StitchError.canvasAllocationFailed
         }
         appendStrip(strip)
@@ -935,11 +932,14 @@ public final class VisionStitcher {
 
         stableMargin = proposedMargin
         cumulativeShift = proposedCumulative
+        if bottomSafetyInset > 0, (userDefinedInsets?.bottom ?? 0) == 0 {
+            tailReference = (previous, dy)
+        }
         committedFrame = current
         // 记录近期追加速度（周期锁探针的离群判定基准），只保留最近 8 次
-        recentAppendedPixels.append(newPixels)
-        if recentAppendedPixels.count > 8 {
-            recentAppendedPixels.removeFirst()
+        recentShifts.append(dy)
+        if recentShifts.count > 8 {
+            recentShifts.removeFirst()
         }
         // 追加成功 = 基准前进、画面恢复可信，清除周期锁定记忆
         lastPeriodLock = nil
@@ -947,75 +947,86 @@ public final class VisionStitcher {
         return .appended(newPixels: newPixels, confidence: m.confidence)
     }
 
-    /// 生成当前长图（无任何帧时为 nil）。仅在结束时调用，采集画布保持不变。
+    /// 生成当前长图（无任何帧时为 nil）。采集画布保持不变。
     public func stitchedImage() -> CGImage? {
-        guard let verified = cropUsed(from: canvas, used: usedHeight) else {
-            return nil
-        }
-        let stitched = recoverBottomContent(from: verified)
-        if let composed = composeWithUserFixedRegions(stitched) {
-            return composed
-        }
-        return composeWithStaticSides(stitched) ?? stitched
+        stitchedResult()?.image
     }
 
-    /// 底部安全区内容补回：捕获期间 bottomSafetyInset 排除了页面尾部可能的浮动元素，
-    /// 但也牺牲了真实内容。结束时用最后一帧检测：若底部区域在多帧间稳定（无浮动元素），
-    /// 则把被安全区排除的稳定内容补回长图。
-    private func recoverBottomContent(from verified: CGImage) -> CGImage {
-        // 用户手动指定底栏时底栏已在入口裁剪，安全区未排除任何内容，无需补回
+    package func stitchedResult() -> (image: CGImage, tailIncomplete: Bool)? {
+        guard let verified = cropUsed(from: canvas, used: usedHeight) else { return nil }
+        let (stitched, tailIncomplete) = recoverBottomContent(from: verified)
+        let composed = composeWithUserFixedRegions(stitched) ?? composeWithStaticSides(stitched) ?? stitched
+        return (composed, tailIncomplete)
+    }
+
+    /// 从同一源行的独立观测中补回连续正文；相同屏幕位置的静止帧无法提供该证据。
+    private func recoverBottomContent(from verified: CGImage) -> (image: CGImage, tailIncomplete: Bool) {
         guard bottomSafetyInset > 0, geometryLocked,
               (userDefinedInsets?.bottom ?? 0) == 0,
-              let lastCapturedFrame,
-              let previousFrame = committedFrame,
-              lastCapturedFrame !== previousFrame,
-              let stableMargin,
-              lastCapturedFrame.width == verified.width,
-              previousFrame.width == verified.width,
-              lastCapturedFrame.height == previousFrame.height else { return verified }
-        let frameHeight = previousFrame.height
+              let current = committedFrame, let stableMargin else { return (verified, false) }
 
-        // 用最后两帧测量实际静态底栏高度（不含安全区）
-        guard let measured = TranslationMeasurer.measuredStaticBottom(
-            previous: previousFrame,
-            current: lastCapturedFrame,
-            maxHeight: frameHeight / 4,
-            tolerance: 8
-        ) else { return verified }
-        let committedInset = effectiveBottomInset(measured: stableMargin, frameHeight: frameHeight)
-        let recoveryHeight = committedInset - max(measured, stableMargin)
-        guard recoveryHeight > 0 else { return verified }
+        let start = usedHeight - Int(cumulativeShift.rounded())
+        let bottom = current.height - stableMargin
+        guard start < bottom else { return (verified, false) }
+        let incomplete = (verified, true)
+        guard start >= 0, let (reference, dy) = tailReference,
+              !tailMotionColumns.isEmpty,
+              current.width == verified.width, reference.width == current.width,
+              reference.height == current.height else { return incomplete }
 
-        // 验证底部区域稳定：比较最后两帧的底部区域像素差异
-        // 若差异过大（存在浮动元素），放弃补回
-        let verifyHeight = min(recoveryHeight, 16)
-        let recoveryTop = frameHeight - committedInset
-        let verifyRect = CGRect(x: 0, y: recoveryTop, width: verified.width, height: verifyHeight)
-        guard let prevStrip = previousFrame.cropping(to: verifyRect),
-              let currStrip = lastCapturedFrame.cropping(to: verifyRect),
-              let prevPixels = TranslationMeasurer.tightPixels(prevStrip),
-              let currPixels = TranslationMeasurer.tightPixels(currStrip),
-              prevPixels.count == currPixels.count else { return verified }
+        // 前帧只能证明它也看到的正文。逐行比对整个活动区，遇到浮层或不确定行即停止。
+        let candidateHeight = min(bottom - dy - start, maxTotalHeight - verified.height)
+        guard candidateHeight > 0 else { return incomplete }
+        let width = current.width
+        let candidateRect = CGRect(x: 0, y: start, width: width, height: candidateHeight)
+        guard let candidate = current.cropping(to: candidateRect),
+              let referenceStrip = reference.cropping(to: CGRect(
+                  x: 0, y: start, width: width, height: candidateHeight + dy
+              )),
+              let currentPixels = TranslationMeasurer.tightPixels(candidate),
+              let referencePixels = TranslationMeasurer.tightPixels(referenceStrip) else { return incomplete }
 
-        var totalDiff = 0.0
-        for i in stride(from: 0, to: prevPixels.count, by: 4) {
-            for ch in 0..<3 {
-                totalDiff += abs(Double(prevPixels[i + ch]) - Double(currPixels[i + ch]))
+        let bytesPerRow = width * 4
+        var provenRows = 0
+        for row in 0..<candidateHeight {
+            let screenIndex = row * bytesPerRow
+            let alignedIndex = (row + dy) * bytesPerRow
+            let currentRow = currentPixels[screenIndex..<(screenIndex + bytesPerRow)]
+            guard currentRow == referencePixels[alignedIndex..<(alignedIndex + bytesPerRow)],
+                  hasTailMotion(
+                      currentRow: currentRow,
+                      referenceRow: referencePixels[screenIndex..<(screenIndex + bytesPerRow)]
+                  ) else { break }
+            provenRows += 1
+        }
+        guard provenRows > 0,
+              let recoveryStrip = candidate.cropping(to: CGRect(x: 0, y: 0, width: width, height: provenRows)),
+              let result = Self.makeCanvas(width: width, capacity: verified.height + provenRows, like: verified)
+        else { return incomplete }
+
+        result.draw(verified, in: CGRect(x: 0, y: provenRows, width: width, height: verified.height))
+        result.draw(recoveryStrip, in: CGRect(x: 0, y: 0, width: width, height: provenRows))
+        guard let image = result.makeImage() else { return incomplete }
+        return (image, start + provenRows < bottom)
+    }
+
+    private func hasTailMotion(currentRow: Data, referenceRow: Data) -> Bool {
+        // 已知的静态侧栏余量只参与全宽对齐。正文中的局部区域要有自己的同屏变化证据，
+        // 避免固定浮层与背景同色时，借用周围滚动像素通过校验。
+        let maxStillRun = min(16, tailMotionColumns.count)
+        return currentRow.withUnsafeBytes { currentPixels in
+            referenceRow.withUnsafeBytes { referencePixels in
+                var stillRun = 0
+                for x in tailMotionColumns {
+                    let index = x * 4
+                    let current = currentPixels.loadUnaligned(fromByteOffset: index, as: UInt32.self)
+                    let reference = referencePixels.loadUnaligned(fromByteOffset: index, as: UInt32.self)
+                    stillRun = current == reference ? stillRun + 1 : 0
+                    if stillRun >= maxStillRun { return false }
+                }
+                return true
             }
         }
-        let meanDiff = totalDiff / Double(verified.width * verifyHeight * 3)
-        // 容差8：静止帧间流噪声约1-2px，浮动元素差异>20px
-        guard meanDiff <= 8.0 else { return verified }
-
-        // 从最后一次已对齐的帧取尾部。补回绘制在独立结果中，保留采集画布和预览。
-        guard let recoveryStrip = previousFrame.cropping(to: CGRect(
-            x: 0, y: recoveryTop, width: verified.width, height: recoveryHeight
-        )), let result = Self.makeCanvas(
-            width: verified.width, capacity: verified.height + recoveryHeight, like: verified
-        ) else { return verified }
-        result.draw(verified, in: CGRect(x: 0, y: recoveryHeight, width: verified.width, height: verified.height))
-        result.draw(recoveryStrip, in: CGRect(x: 0, y: 0, width: verified.width, height: recoveryHeight))
-        return result.makeImage() ?? verified
     }
 
     /// 小尺寸预览图（廉价，可随帧刷新）
@@ -1025,7 +1036,7 @@ public final class VisionStitcher {
 
     public func reset() {
         committedFrame = nil
-        lastCapturedFrame = nil
+        tailReference = nil
         canvas = nil
         previewCanvas = nil
         usedHeight = 0
@@ -1035,6 +1046,7 @@ public final class VisionStitcher {
         sourceWidth = 0
         cropLeft = 0
         cropRight = 0
+        tailMotionColumns = 0..<0
         geometryLocked = false
         initialHeight = 0
         fullInitialFrame = nil
@@ -1044,7 +1056,7 @@ public final class VisionStitcher {
         dynamicTracker = nil
         trackerWidth = 0
         trackerHeight = 0
-        recentAppendedPixels = []
+        recentShifts = []
         lastPeriodLock = nil
     }
 
@@ -1140,7 +1152,7 @@ public final class VisionStitcher {
     /// 离群大步长判定：dy 超过绝对阈值与近期追加速度中位数倍数中的较大者。
     /// 会话初期样本不足（<4 次追加）时只用绝对阈值，避免早期中位数失真。
     private func isPeriodLockSuspect(dy: Int) -> Bool {
-        let recent = recentAppendedPixels.suffix(8)
+        let recent = recentShifts.suffix(8)
         guard recent.count >= 4 else {
             return dy > periodLockMinStep
         }

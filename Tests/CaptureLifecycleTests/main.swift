@@ -331,6 +331,23 @@ func runCaptureSessionTests() async {
         check(false, "结束后迟到帧不能改写结束原因或结果")
     }
 
+    let incompleteCapture = FakeCapture()
+    let incompleteSession = StitchSession(appName: "Test", windowTitle: "Unverified tail", capture: incompleteCapture)
+    incompleteSession.beginCapture(left: 1, right: 1)
+    let incompleteStart = Task { await incompleteSession.start() }
+    incompleteCapture.yield(CapturedFrame(image: first))
+    check(await waitUntil { incompleteSession.totalHeight == 600 }, "T05 无尾部证据夹具首帧已消费")
+    incompleteCapture.yield(CapturedFrame(image: crop(tall, offset: 100, height: 600)))
+    check(await waitUntil { incompleteSession.appendedCount == 1 }, "T05 无尾部证据夹具已追加")
+    await incompleteSession.finish()
+    await incompleteStart.value
+    let expectedVerified = tall.cropping(to: CGRect(x: 1, y: 0, width: 158, height: 628))!
+    check(incompleteSession.canExport && incompleteSession.preview.map(imageBytes) == imageBytes(expectedVerified),
+          "T05 证据不足时仍可导出逐像素一致的已验证正文")
+    check(incompleteSession.stateMessage?.contains("末尾可能不完整") == true,
+          "T05 结束后提示末尾可能不完整")
+    check(orderedSession.stateMessage == nil, "T05 手动底栏跳过自动补回及提示")
+
     let limitCapture = FakeCapture()
     limitCapture.suspendsStop = true
     let limitSession = StitchSession(appName: "Test", windowTitle: "Tail limit", capture: limitCapture, maxTotalHeight: 680)
