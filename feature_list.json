@@ -164,10 +164,10 @@
       "description": "标准入口总是执行构建及四套 runner，输入缺失或检查失败立即返回非零状态。",
       "priority": "P1",
       "dependencies": [],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/V1_0_1_PLAN.md#v101-t08",
       "acceptance": "根目录完整执行。错误目录、缺清单、缺测试和 runner 失败均实际返回非零退出码。",
-      "evidence": ""
+      "evidence": "2026-12-02，macOS 26.7.4（25G424），从本地 main 的 93e5c76 开始。默认 Apple Swift 6.4.2 下，修复前后在根目录运行 ./init.sh 均退出 0。swift build 退出 0，swift run StitchingTests、ExportTests、CaptureLifecycleTests、CapturePermissionTests 依次退出 0，分别通过 204、29、141、30 项。仓库外源码副本运行同组用例：错目录、缺 Package.swift 的 ./init.sh 退出码均由 0 变为 1。缺整个 Tests 或分别缺四套 runner 中任一目录，修复前 swift build 与 ./init.sh 均退出 1，修复后 ./init.sh 在调用 Swift 前报告缺失路径并退出 1。副本中注入 ExportTests 断言失败，两版 swift build 和 swift run StitchingTests 均退出 0，swift run ExportTests 与 ./init.sh 均退出 1，后两套未运行。注入 swift build 退出 42，两版入口均返回 42。修复后注入 swift --version 退出 41，入口返回 41。提示与双语 README 的 Apple Swift 6.2+、Command Line Tools 要求一致。用 Command Line Tools 27.0（Apple Swift 6.4）及其 macOS 26.5 SDK 从源码副本根目录运行 ./init.sh，构建和四套 runner 均退出 0。该安装的默认 macOS 27.0 SDK 缺 SwiftUIMacros，基线和修复版在该配置下均于 swift build 退出 1。"
     },
     {
       "id": "V101-T09",

@@ -1,6 +1,24 @@
 #!/bin/bash
 set -e
 
+if [[ ! . -ef "$(dirname -- "${BASH_SOURCE[0]}")" ]]; then
+  echo "ERROR: 请在 Screen-Shot 仓库根目录运行 ./init.sh" >&2
+  exit 1
+fi
+
+if [ ! -f Package.swift ]; then
+  echo "ERROR: 缺少 Package.swift" >&2
+  exit 1
+fi
+
+runners=(StitchingTests ExportTests CaptureLifecycleTests CapturePermissionTests)
+for runner in "${runners[@]}"; do
+  if [ ! -d "Tests/$runner" ]; then
+    echo "ERROR: 缺少测试目录 Tests/$runner" >&2
+    exit 1
+  fi
+done
+
 echo "=== Harness Initialization ==="
 
 # 环境检查：macOS 开发环境
@@ -9,40 +27,16 @@ uname -s
 sw_vers
 
 echo "--- Toolchain ---"
-if xcodebuild -version 2>/dev/null; then
-  :
-else
-  echo "WARN: 完整 Xcode 未安装（当前仅有 Command Line Tools），原生 macOS 开发需要安装 Xcode"
-fi
-if swift --version 2>/dev/null; then
-  :
-else
-  echo "WARN: swift 工具链不可用"
-fi
+echo "要求 Apple Swift 6.2+（Command Line Tools 即可）。"
+swift --version
 
-# 构建与测试（Package.swift 存在后生效）
-if [ -f Package.swift ]; then
-  echo "--- Build ---"
-  swift build
-  if [ -d Tests ]; then
-    echo "--- Test ---"
-    # 无框架断言 runner：CLT 工具链无 XCTest/Testing 模块，
-    # 用普通 executable + 退出码代替 swift test
-    swift run StitchingTests
-    swift run ExportTests
-    swift run CaptureLifecycleTests
-    swift run CapturePermissionTests
-  else
-    echo "SKIP: Tests/ 不存在"
-  fi
-else
-  echo "SKIP: Package.swift 尚未创建（feat-002 后启用 build/test）"
-fi
+echo "--- Build ---"
+swift build
+
+# 无框架断言 runner 通过可执行程序的退出码报告结果。
+for runner in "${runners[@]}"; do
+  echo "--- Test: $runner ---"
+  swift run "$runner"
+done
 
 echo "=== Verification Complete ==="
-echo ""
-echo "Next steps:"
-echo "1. Read feature_list.json to see current feature state"
-echo "2. Pick ONE unfinished feature to work on"
-echo "3. Implement only that feature"
-echo "4. Re-run verification before claiming done"
