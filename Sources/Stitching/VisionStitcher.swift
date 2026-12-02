@@ -167,8 +167,8 @@ public enum TranslationMeasurer {
     /// 周期性内容（列表行、段落）可能使配准锁错位移倍数且置信度仍为 1.0；
     /// 错位一个周期时内容只是「相似」而非「一致」，逐像素比对可识别。
     /// 抽样中间 80% 列（避开滚动条/边缘），容忍亚像素抗锯齿噪声。
-    /// excluding 提供持续动态区域（视频/GIF）图块：这些像素对齐后必然不一致，
-    /// 抽样时跳过；若整片采样区都被冻结，则没有稳定内容可校验，安全失败——
+    /// excluding 提供当前帧的持续动态图块（视频/GIF），抽样时按当前帧坐标跳过。
+    /// 若整片采样区都被冻结，则没有稳定内容可校验，安全失败——
     /// 纯噪声帧上 Vision 也会给出高置信度假位移（实测 confidence 1.0、dy 随意），
     /// 不能放行；极端动态占比由 VisionStitcher 的 maxDynamicFraction 守卫处理。
     /// 注意：CGImage 裁剪共享原始缓冲，裸索引 dataProvider 数据不可靠，须先绘制到紧凑缓冲。
@@ -177,7 +177,7 @@ public enum TranslationMeasurer {
         current: CGImage,
         dy: Int,
         tolerance: Double = 20,
-        excluding tracker: DynamicRegionTracker? = nil
+        excluding currentTracker: DynamicRegionTracker? = nil
     ) -> Bool {
         guard dy > 0, dy < previous.height, dy < current.height,
               previous.width == current.width else { return false }
@@ -199,8 +199,7 @@ public enum TranslationMeasurer {
         for row in stride(from: 0, to: sampleHeight, by: 3) {
             let rowOffset = row * bpr
             for x in stride(from: xStart, to: xEnd, by: 3) {
-                // 冻结图块在两个帧坐标系下的对应位置都跳过
-                if let tracker, tracker.isFrozen(x: x, y: row) || tracker.isFrozen(x: x, y: row + dy) {
+                if let currentTracker, currentTracker.isFrozen(x: x, y: row) {
                     continue
                 }
                 let i = rowOffset + x * 4
@@ -911,7 +910,7 @@ public final class VisionStitcher {
                 previous: previous,
                 current: current,
                 dy: dy,
-                excluding: dynamicTracker
+                excluding: tracker
             )
             || isResampledStream(previous: previous, current: current, dy: dy, m: m)
         guard overlapVerified else {

@@ -1082,10 +1082,48 @@ do {
         check(false, "局部固定浮层场景未产出图像")
     }
 
+    print("--- V101-T07 动态遮罩坐标 ---")
+    do {
+        let width = 64, height = 128, dy = 32
+        let source = makeTallImage(width: width, height: height + dy)
+        let previous = cropFrame(source, offsetY: 0, height: height)
+        let alignedCurrent = cropFrame(source, offsetY: dy, height: height)
+
+        func changingRows(_ rows: Range<Int>, in frame: CGImage, by change: UInt8) -> CGImage {
+            var bytes = topDownRows(frame)
+            for y in rows {
+                for x in 0..<width {
+                    let index = (y * width + x) * 4
+                    for channel in 0..<3 {
+                        bytes[index + channel] ^= change
+                    }
+                }
+            }
+            return imageFromBytes(bytes, width: width, height: height)
+        }
+
+        let first = changingRows(32..<64, in: alignedCurrent, by: 0x80)
+        let current = changingRows(32..<64, in: alignedCurrent, by: 0xC0)
+        var tracker = DynamicRegionTracker(width: width, height: height)
+        tracker.recordAlignedOverlap(previous: previous, current: first, dy: dy)
+        tracker.recordAlignedOverlap(previous: previous, current: current, dy: dy)
+        check(tracker.frozenTiles == [2, 3], "T07 只有当前帧第 32–63 行被冻结")
+        check(TranslationMeasurer.verifyOverlap(previous: previous, current: current, dy: dy, tolerance: 0),
+              "T07 当前帧第 0–31 行与前帧第 32–63 行完全匹配")
+        check(TranslationMeasurer.verifyOverlap(
+            previous: previous, current: current, dy: dy, tolerance: 0, excluding: tracker
+        ), "T07 有动态遮罩时第 0–31 行仍参与重叠校验并通过")
+
+        let damaged = changingRows(0..<32, in: current, by: 0x80)
+        check(!TranslationMeasurer.verifyOverlap(
+            previous: previous, current: damaged, dy: dy, excluding: tracker
+        ), "T07 当前帧第 0–31 行失配时仍被拒绝")
+    }
+
     // 11) 动态内容区域（视频/GIF）：滚动页面中嵌入一块每帧完全重新随机化的区域。
     // 它随页面一起滚动（页面坐标固定），但内容每帧变化——对齐后的重叠区里它必然
-    // 逐像素不一致。引擎应识别该持续动态区域并把它排除在配准与重叠校验之外，
-    // 而不是反复丢弃帧；冷启动允许至多一次校验失败（检测器需要首批观测）。
+    // 逐像素不一致。引擎应识别持续动态区域并在重叠校验时跳过这些样本；
+    // 冷启动允许至多一次校验失败（检测器需要首批观测）。
     print("--- 动态内容区域 ---")
     let videoTop = 150, videoHeight = 300
     let videoBottom = videoTop + videoHeight
@@ -1169,6 +1207,9 @@ do {
     check(firstPassFraction < probeTracker.frozenFraction,
           "持续动态观测推高冻结占比",
           "首次 \(String(format: "%.2f", firstPassFraction)) → 再次 \(String(format: "%.2f", probeTracker.frozenFraction))")
+    check(!TranslationMeasurer.verifyOverlap(
+        previous: noise1, current: noise3, dy: 100, tolerance: 255, excluding: probeTracker
+    ), "全帧动态冻结全部采样后缺少稳定证据，重叠校验拒绝")
     // 「静止」观测必须用对齐后内容一致的真实图像对：同一张噪声图按 dy 错位
     // 比较的两段仍是噪声对噪声，不等于静止。
     let staticA = cropFrame(tall, offsetY: 0, height: frameHeight)
@@ -1180,13 +1221,19 @@ do {
     // 引擎级：连续全帧动态不得追加出错误长图
     let noiseStitcher = VisionStitcher()
     var noiseEvents = [StitchEvent]()
+    var noiseQuality = StitchQualityTracker()
     for seed in 10..<16 {
-        noiseEvents.append(try noiseStitcher.appendFrame(fullNoiseFrame(seed)))
+        let event = try noiseStitcher.appendFrame(fullNoiseFrame(seed))
+        noiseEvents.append(event)
+        noiseQuality.record(event)
     }
     let noiseAppended = noiseEvents.filter { if case .appended = $0 { return true }; return false }.count
     check(noiseAppended == 0 && noiseStitcher.usedHeight == frameHeight,
           "全帧动态不产出错误追加",
           "appended \(noiseAppended)，usedHeight \(noiseStitcher.usedHeight)，事件 \(noiseEvents)")
+    check(noiseQuality.warning == .unstableContent,
+          "全帧动态连续拒绝后触发质量告警",
+          "事件 \(noiseEvents)")
 
     // 13) 重采样流（iPhone 镜像模型）：内容每帧经缩放插值重建并叠加压缩噪声，
     // 逐像素校验必然失败，但 Vision 配准依然可靠（真机：dy=18、confidence 1.0、
