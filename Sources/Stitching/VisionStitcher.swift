@@ -23,6 +23,7 @@ public enum StitchError: Error {
     case registrationFailed
     /// 画布或拷贝旧画布所需的图像无法创建。
     case canvasAllocationFailed
+    case firstFrameExceedsHeightLimit(limit: Int)
 }
 
 /// 无状态平移测量器：VNTranslationalImageRegistrationRequest 封装
@@ -665,6 +666,12 @@ public final class VisionStitcher {
     /// 正文从首帧活动区顶端的源行 0 开始，画布高度即下一条待验证的源行。
     public private(set) var usedHeight = 0
 
+    private var bodyHeightLimit: Int {
+        guard includeFixedRegions, let insets = userDefinedInsets, insets.hasAny else { return maxTotalHeight }
+        return maxTotalHeight - insets.top - insets.bottom
+    }
+    package var isAtHeightLimit: Bool { usedHeight == bodyHeightLimit }
+
     // 预览画布（同布局，缩放绘制）
     private var previewCanvas: CGContext?
     private var previewUsed = 0
@@ -700,7 +707,15 @@ public final class VisionStitcher {
         guard let frame = cropUserRegion(frame) else {
             throw StitchError.registrationFailed
         }
-        guard let storedPrevious = committedFrame else {
+        guard let storedPrevious = committedFrame, frame.width == sourceWidth else {
+            guard frame.height <= bodyHeightLimit else {
+                throw StitchError.firstFrameExceedsHeightLimit(limit: maxTotalHeight)
+            }
+            if committedFrame != nil {
+                let insets = userDefinedInsets
+                reset()
+                userDefinedInsets = insets
+            }
             guard startSession(with: frame) else { throw StitchError.canvasAllocationFailed }
             committedFrame = frame
             sourceWidth = frame.width
@@ -710,19 +725,6 @@ public final class VisionStitcher {
             }
             return .firstFrame(height: frame.height)
         }
-
-        if frame.width != sourceWidth {
-            reset()
-            guard startSession(with: frame) else { throw StitchError.canvasAllocationFailed }
-            committedFrame = frame
-            sourceWidth = frame.width
-            fullInitialFrame = frame
-            if userDefinedInsets?.hasAny == true {
-                uncroppedInitialFrame = uncroppedFrame
-            }
-            return .firstFrame(height: frame.height)
-        }
-
         var current = frame
         var previous = storedPrevious
         if geometryLocked {
@@ -881,9 +883,6 @@ public final class VisionStitcher {
         guard stripTop >= 0, newPixels > 0 else {
             return .discarded(dy: m.dy)
         }
-        guard usedHeight + newPixels <= maxTotalHeight else {
-            return .limitReached(totalHeight: usedHeight)
-        }
         // 持续动态区域学习：只要本轮位移可信，无论校验是否通过都按对齐结果观测，
         // 校验失败对往往正是动态内容导致的，恰好是检测器最需要学习的样本。
         var tracker = ensureDynamicTracker(width: current.width, height: current.height)
@@ -919,6 +918,9 @@ public final class VisionStitcher {
             return .verificationFailed(dy: m.dy)
         }
 
+        guard newPixels <= bodyHeightLimit - usedHeight else {
+            return .limitReached(totalHeight: usedHeight)
+        }
         let stripRect = CGRect(x: 0, y: stripTop, width: current.width, height: newPixels)
         guard let strip = current.cropping(to: stripRect) else {
             throw StitchError.registrationFailed
@@ -955,8 +957,12 @@ public final class VisionStitcher {
     package func stitchedResult() -> (image: CGImage, tailIncomplete: Bool)? {
         guard let verified = cropUsed(from: canvas, used: usedHeight) else { return nil }
         let (stitched, tailIncomplete) = recoverBottomContent(from: verified)
-        let composed = composeWithUserFixedRegions(stitched) ?? composeWithStaticSides(stitched) ?? stitched
-        return (composed, tailIncomplete)
+        if let composed = composeFixedRegions(around: stitched) {
+            return (composed, tailIncomplete)
+        }
+        // 全自动模式仍可在恢复窗口宽度失败时导出已验证正文。
+        guard !includeFixedRegions || userDefinedInsets?.hasAny != true else { return nil }
+        return (stitched, tailIncomplete)
     }
 
     /// 从同一源行的独立观测中补回连续正文；相同屏幕位置的静止帧无法提供该证据。
@@ -975,7 +981,7 @@ public final class VisionStitcher {
               reference.height == current.height else { return incomplete }
 
         // 前帧只能证明它也看到的正文。逐行比对整个活动区，遇到浮层或不确定行即停止。
-        let candidateHeight = min(bottom - dy - start, maxTotalHeight - verified.height)
+        let candidateHeight = min(bottom - dy - start, bodyHeightLimit - verified.height)
         guard candidateHeight > 0 else { return incomplete }
         let width = current.width
         let candidateRect = CGRect(x: 0, y: start, width: width, height: candidateHeight)
@@ -1224,161 +1230,62 @@ public final class VisionStitcher {
         min(measured + bottomSafetyInset, frameHeight / 4)
     }
 
-    /// 中间滚动区域拼接完成后，再恢复首帧固定侧栏。侧栏只画在长图顶部一次；
-    /// 其下方用首帧中最平整的一行延展背景，避免图标和文字随滚动条带重复。
-    private func composeWithStaticSides(_ stitched: CGImage) -> CGImage? {
-        guard preservesStaticSides,
-              geometryLocked,
-              stitched.width < sourceWidth,
-              stitched.width == sourceWidth - cropLeft - cropRight,
-              let fullInitialFrame,
-              let context = Self.makeCanvas(
-                  width: sourceWidth,
-                  capacity: stitched.height,
-                  like: fullInitialFrame
-              ) else {
-            return nil
+    /// 在未裁剪首帧的坐标中放回固定区域。侧栏只保留首屏一次，余下高度延展背景。
+    private func composeFixedRegions(around stitched: CGImage) -> CGImage? {
+        let insets: UserInsets
+        let source: CGImage?
+        if let manual = userDefinedInsets, manual.hasAny {
+            guard includeFixedRegions else { return stitched }
+            insets = manual
+            source = uncroppedInitialFrame
+        } else {
+            guard preservesStaticSides else { return stitched }
+            insets = UserInsets()
+            source = fullInitialFrame
         }
+        let left = insets.left + cropLeft
+        let right = insets.right + cropRight
+        guard left + right + insets.top + insets.bottom > 0 else { return stitched }
+        let outputHeight = stitched.height + insets.top + insets.bottom
+        guard let source,
+              left + stitched.width + right == source.width,
+              let context = Self.makeCanvas(width: source.width, capacity: outputHeight, like: source)
+        else { return nil }
 
-        drawSideBackdrop(
-            from: fullInitialFrame,
-            x: 0,
-            width: cropLeft,
-            outputHeight: stitched.height,
-            in: context
-        )
-        drawSideBackdrop(
-            from: fullInitialFrame,
-            x: sourceWidth - cropRight,
-            width: cropRight,
-            outputHeight: stitched.height,
-            in: context
-        )
+        let activeHeight = source.height - insets.top - insets.bottom
+        if left + right > 0 {
+            // 背景取自活动区的侧边，避免把顶栏或底栏的颜色延展到正文。
+            guard let sideSource = source.cropping(to: CGRect(
+                x: 0, y: insets.top, width: source.width, height: activeHeight
+            )) else { return nil }
 
-        // 与中间首屏使用同一有效高度；原始帧底部还包含窗口圆角/底栏，
-        // 若侧栏按原始帧高保留，这些黑色圆角会落到首屏与第二屏的接缝处。
-        let sideHeight = min(initialHeight, stitched.height)
-        if cropLeft > 0,
-           let left = fullInitialFrame.cropping(
-               to: CGRect(x: 0, y: 0, width: cropLeft, height: sideHeight)
-           ) {
-            context.draw(
-                left,
-                in: CGRect(
-                    x: 0,
-                    y: stitched.height - sideHeight,
-                    width: cropLeft,
-                    height: sideHeight
-                )
-            )
+            // 自动侧栏与裁过安全区的首屏等高，避免圆角或底框出现在接缝处。
+            let manualSides = insets.left > 0 || insets.right > 0
+            let sideHeight = min(manualSides ? activeHeight : initialHeight, stitched.height)
+            for (x, width) in [(0, left), (source.width - right, right)] where width > 0 {
+                drawSideBackdrop(from: sideSource, x: x, width: width, outputHeight: outputHeight, in: context)
+                guard let side = sideSource.cropping(to: CGRect(x: x, y: 0, width: width, height: sideHeight))
+                else { return nil }
+                context.draw(side, in: CGRect(
+                    x: x, y: outputHeight - insets.top - sideHeight, width: width, height: sideHeight
+                ))
+            }
         }
-        if cropRight > 0,
-           let right = fullInitialFrame.cropping(
-               to: CGRect(
-                   x: sourceWidth - cropRight,
-                   y: 0,
-                   width: cropRight,
-                   height: sideHeight
-               )
-           ) {
-            context.draw(
-                right,
-                in: CGRect(
-                    x: sourceWidth - cropRight,
-                    y: stitched.height - sideHeight,
-                    width: cropRight,
-                    height: sideHeight
-                )
-            )
+        // 顶底栏从同一首帧取全宽，覆盖两侧背景的对应位置。
+        if insets.top > 0 {
+            guard let top = source.cropping(to: CGRect(x: 0, y: 0, width: source.width, height: insets.top))
+            else { return nil }
+            context.draw(top, in: CGRect(
+                x: 0, y: outputHeight - insets.top, width: source.width, height: insets.top
+            ))
         }
-
-        context.draw(
-            stitched,
-            in: CGRect(
-                x: cropLeft,
-                y: 0,
-                width: stitched.width,
-                height: stitched.height
-            )
-        )
-        return context.makeImage()
-    }
-
-    /// 用户选择"包含固定区域"：从未裁剪首帧取固定区域各拼一次——
-    /// 顶栏贴长图顶端、底栏贴底端、侧栏沿活动区两侧绘制一次，
-    /// 侧栏下方用最平整的一行延展背景（与 composeWithStaticSides 同一坐标约定：高 y = 顶部）。
-    private func composeWithUserFixedRegions(_ stitched: CGImage) -> CGImage? {
-        guard includeFixedRegions,
-              let insets = userDefinedInsets, insets.hasAny,
-              let source = uncroppedInitialFrame,
-              stitched.width == source.width - insets.left - insets.right,
-              let context = Self.makeCanvas(
-                  width: source.width,
-                  capacity: stitched.height + insets.top + insets.bottom,
-                  like: source
-              ) else {
-            return nil
+        if insets.bottom > 0 {
+            guard let bottom = source.cropping(to: CGRect(
+                x: 0, y: source.height - insets.bottom, width: source.width, height: insets.bottom
+            )) else { return nil }
+            context.draw(bottom, in: CGRect(x: 0, y: 0, width: source.width, height: insets.bottom))
         }
-        let outH = stitched.height + insets.top + insets.bottom
-
-        // 侧栏背景延展（先铺满，后续绘制覆盖其上）
-        drawSideBackdrop(from: source, x: 0, width: insets.left, outputHeight: outH, in: context)
-        drawSideBackdrop(
-            from: source, x: source.width - insets.right, width: insets.right,
-            outputHeight: outH, in: context
-        )
-
-        // 顶栏：首帧顶部 top 行，全宽，贴长图顶端
-        if insets.top > 0,
-           let top = source.cropping(
-               to: CGRect(x: 0, y: 0, width: source.width, height: insets.top)
-           ) {
-            context.draw(
-                top,
-                in: CGRect(x: 0, y: outH - insets.top, width: source.width, height: insets.top)
-            )
-        }
-        // 底栏：首帧底部 bottom 行，全宽，贴长图底端
-        if insets.bottom > 0,
-           let bottom = source.cropping(
-               to: CGRect(x: 0, y: source.height - insets.bottom, width: source.width, height: insets.bottom)
-           ) {
-            context.draw(
-                bottom,
-                in: CGRect(x: 0, y: 0, width: source.width, height: insets.bottom)
-            )
-        }
-        // 侧栏：首帧顶/底栏之间的侧条各拼一次，顶对齐于顶栏下方
-        let sideH = min(source.height - insets.top - insets.bottom, stitched.height)
-        if insets.left > 0, sideH > 0,
-           let left = source.cropping(
-               to: CGRect(x: 0, y: insets.top, width: insets.left, height: sideH)
-           ) {
-            context.draw(
-                left,
-                in: CGRect(x: 0, y: outH - insets.top - sideH, width: insets.left, height: sideH)
-            )
-        }
-        if insets.right > 0, sideH > 0,
-           let right = source.cropping(
-               to: CGRect(x: source.width - insets.right, y: insets.top, width: insets.right, height: sideH)
-           ) {
-            context.draw(
-                right,
-                in: CGRect(
-                    x: source.width - insets.right, y: outH - insets.top - sideH,
-                    width: insets.right, height: sideH
-                )
-            )
-        }
-        // 活动区
-        context.draw(
-            stitched,
-            in: CGRect(
-                x: insets.left, y: insets.bottom,
-                width: stitched.width, height: stitched.height
-            )
-        )
+        context.draw(stitched, in: CGRect(x: left, y: insets.bottom, width: stitched.width, height: stitched.height))
         return context.makeImage()
     }
 

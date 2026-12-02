@@ -15,7 +15,7 @@ package final class StitchSession: ObservableObject {
     @Published package private(set) var appendedCount = 0
     @Published package private(set) var discardedCount = 0
     @Published private(set) var lowConfidenceCount = 0
-    @Published private(set) var verificationFailedCount = 0
+    @Published package private(set) var verificationFailedCount = 0
     @Published private(set) var insufficientOverlapCount = 0
     @Published private(set) var unexpectedMotionCount = 0
     @Published private(set) var unstableContentCount = 0
@@ -50,7 +50,7 @@ package final class StitchSession: ObservableObject {
     private var finalImage: CGImage?
     private var tailIncomplete = false
 
-    package var totalHeight: Int { stitcher.usedHeight }
+    package var totalHeight: Int { finalImage?.height ?? stitcher.usedHeight }
     var sourceWidth: Int { stitcher.sourceWidth }
     package var canExport: Bool { state.canExport && finalImage != nil }
     var isSaving: Bool { exportOperation.isSaving }
@@ -58,14 +58,16 @@ package final class StitchSession: ObservableObject {
     var exportFeedbackIsFailure: Bool { exportOperation.feedback?.isFailure == true }
     package var stateMessage: String? {
         switch state {
-        case .finished(.heightLimit) where tailIncomplete:
-            "已达到 40,000px 长图高度上限并自动结束，可导出当前结果。末尾可能不完整。"
         case .finished(.heightLimit):
-            "已达到 40,000px 长图高度上限并自动结束，可导出当前结果。"
+            let limit = stitcher.maxTotalHeight.formatted()
+            let message = totalHeight < stitcher.maxTotalHeight
+                ? "下一段放入后会超过 \(limit) px 长图高度上限，已结束捕获，可导出当前结果。"
+                : "已达到 \(limit) px 长图高度上限，可导出当前结果。"
+            return tailIncomplete ? message + "末尾可能不完整。" : message
         case .finished(.user) where tailIncomplete:
-            "末尾可能不完整，已保留可确认的正文。"
+            return "末尾可能不完整，已保留可确认的正文。"
         default:
-            nil
+            return nil
         }
     }
 
@@ -195,14 +197,16 @@ package final class StitchSession: ObservableObject {
     private func complete(_ reason: CaptureCompletionReason) {
         if reason != .cancelled {
             guard let (image, tailIncomplete) = stitcher.stitchedResult() else {
-                fail(.noFrames)
+                fail(stitcher.usedHeight > 0 ? .stitching("无法生成最终长图") : .noFrames)
                 return
             }
             self.tailIncomplete = tailIncomplete
             finalImage = image
             preview = image
         }
-        _ = lifecycle.didFinish(reason: reason)
+        let completionReason: CaptureCompletionReason =
+            finalImage?.height == stitcher.maxTotalHeight ? .heightLimit : reason
+        _ = lifecycle.didFinish(reason: completionReason)
         state = lifecycle.phase
     }
 
@@ -279,6 +283,9 @@ package final class StitchSession: ObservableObject {
                 lastConfidence = confidence
                 // 预览画布很小，随帧刷新开销可忽略
                 preview = stitcher.previewImage()
+                if stitcher.isAtHeightLimit {
+                    requestEnd(.complete(.heightLimit))
+                }
             case .discarded:
                 discardedCount += 1
             case .unexpectedMotion:
@@ -295,6 +302,8 @@ package final class StitchSession: ObservableObject {
             case .limitReached:
                 requestEnd(.complete(.heightLimit))
             }
+        } catch StitchError.firstFrameExceedsHeightLimit(let limit) {
+            requestEnd(.failure(.firstFrameExceedsHeightLimit(limit: limit)))
         } catch {
             requestEnd(.failure(.stitching(error.localizedDescription)))
         }

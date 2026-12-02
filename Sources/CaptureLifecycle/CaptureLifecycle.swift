@@ -9,6 +9,7 @@ public enum CaptureFailure: Equatable, Sendable {
     case stream(String)
     case streamEnded
     case stitching(String)
+    case firstFrameExceedsHeightLimit(limit: Int)
     case stopping(String)
     case bitmapSizeChanged
     case noFrames
@@ -29,6 +30,8 @@ public enum CaptureFailure: Equatable, Sendable {
             "捕获流意外结束。目标窗口可能已关闭或不可用，请重新选择窗口。"
         case .stitching(let detail):
             "拼接失败：\(detail)。请重新开始截屏。"
+        case .firstFrameExceedsHeightLimit(let limit):
+            "首帧与要保留的固定区域超过 \(limit) px 高度上限。请返回后缩小目标窗口，或调整固定区域设置。"
         case .stopping(let detail):
             "停止捕获失败：\(detail)。请返回窗口列表后重试。"
         case .bitmapSizeChanged:

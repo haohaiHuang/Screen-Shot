@@ -493,6 +493,7 @@ func runCaptureSessionTests() async {
 }
 
 await runCaptureSessionTests()
+await runFixedRegionHeightTests()
 
 if failures == 0 {
     print("ALL CAPTURE LIFECYCLE TESTS PASSED")
