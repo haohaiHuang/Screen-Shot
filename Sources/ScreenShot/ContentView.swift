@@ -1,12 +1,14 @@
 import SwiftUI
 
-struct ContentView: View {
+package struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var catalog = WindowCatalog()
     @State private var selection: WindowInfo?
     @State private var sessionWindow: WindowInfo?
 
-    var body: some View {
+    package init() {}
+
+    package var body: some View {
         Group {
             if let sessionWindow {
                 CaptureSessionView(window: sessionWindow) {

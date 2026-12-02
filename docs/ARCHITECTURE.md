@@ -8,7 +8,7 @@
 
 | 组件 | 位置 | 职责 |
 |---|---|---|
-| 应用入口 | `Sources/ScreenShot/ScreenShotApp.swift` | 创建 SwiftUI 主窗口 |
+| 应用入口 | `Sources/ScreenShotApp/ScreenShotApp.swift` | 创建 SwiftUI 主窗口 |
 | 窗口目录 | `Sources/ScreenShot/WindowPicker/WindowCatalog.swift` | 枚举可见窗口并生成缩略图 |
 | 窗口选择器 | `Sources/ScreenShot/WindowPicker/WindowPickerView.swift` | 展示、刷新和选择目标窗口 |
 | 权限状态核心 | `Sources/CapturePermission/CapturePermission.swift` | 屏幕录制权限状态、重检协调与错误分类 |
@@ -40,12 +40,11 @@ SCShareableContent
   → SwiftUI 预览 / PNG 保存 / NSPasteboard
 ```
 
-`FrameCapture` 的 ScreenCaptureKit 回调运行在专用串行队列。完整帧在该队列中直接
-写入只保留最新 2 帧的 `AsyncThrowingStream`，避免切换到 MainActor 后乱序或因
-处理落后无限积压。`SCStreamDelegate` 将底层流错误传给会话。每帧还携带
-`SCStreamFrameInfo.contentRect` 的实际内容尺寸；会话据此检测捕获期间的窗口缩放，
-而不是误用启动时固定的输出画布尺寸。`StitchSession` 在 MainActor 上串行消费帧并
-更新 UI 状态。
+`FrameCapture` 的 ScreenCaptureKit 回调运行在专用串行队列。携带有效位图的
+`.started` 和 `.complete` 在该队列中直接写入只保留最新 2 帧的 `AsyncThrowingStream`。
+`SCStreamDelegate` 将底层流错误传给会话。`StitchSession` 在 MainActor 上串行消费帧。
+它使用 `SCStreamFrameInfo.screenRect` 的宽高（屏幕点）检测窗口缩放，并以像素独立
+校验输出位图的宽高。窗口尺寸附件缺失时，保留先前已验证的点尺寸，等附件恢复后再比较。
 
 ## 屏幕录制权限
 
@@ -132,7 +131,8 @@ dy 行偏移，同坐标遮蔽会误毁静态配准证据（实测 dy 由 150 �
 
 1. **设置阶段**：开始截屏后首帧到达即暂存（`StitchSession.isAwaitingSetup`），
    设置期间帧不进入拼接；用户在真实首帧上拖拽框选四边（`InsetSetupView`），
-   insets 以源像素存储、单点换算，可跳过或返回。
+   insets 以源像素存储、单点换算，可跳过或返回。确认或跳过使用已显示的帧建立
+   拼接基准。若跳过时还没有可用画面，收到第一张有效帧后建立基准。
 2. **入口预裁**：`appendFrame` 先把帧裁到活动区域（`cropUserRegion`），根治
    静态顶栏把整帧配准锁零的问题；手动指定底栏时跳过 72px 安全区叠加与
    `recoverBottomContent` 补回。
@@ -171,9 +171,10 @@ dy 行偏移，同坐标遮蔽会误毁静态配准证据（实测 dy 由 150 �
 - `unstableContent`
 - `limitReached`
 
-会话将这些事件映射为追加、丢弃、低置信度和校验失败计数，并在达到高度上限时自动
-结束捕获且保留结束原因。捕获中返回会先停止底层流；目标窗口关闭、流中断、拼接
-失败和窗口尺寸变化都会进入明确的失败终态。没有有效帧时不会开放导出。
+会话将这些事件映射为追加、丢弃、低置信度和校验失败计数。正常结束即时封闭帧入口，
+消费任务按到达顺序处理仍在缓冲中的有效帧，再停止底层流并生成最终图。尾帧触发
+高度上限时保留该结束原因。返回时跳过剩余帧和合成，等待底层启动和停止完成后离开。
+目标窗口关闭、流中断、拼接失败和窗口尺寸变化都会显示具体错误与返回入口。
 
 ### 拼接质量告警
 

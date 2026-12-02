@@ -10,6 +10,7 @@ public enum CaptureFailure: Equatable, Sendable {
     case streamEnded
     case stitching(String)
     case stopping(String)
+    case bitmapSizeChanged
     case noFrames
     case frameSizeChanged(
         expectedWidth: Int,
@@ -30,6 +31,8 @@ public enum CaptureFailure: Equatable, Sendable {
             "拼接失败：\(detail)。请重新开始截屏。"
         case .stopping(let detail):
             "停止捕获失败：\(detail)。请返回窗口列表后重试。"
+        case .bitmapSizeChanged:
+            "捕获位图尺寸发生变化。请返回后重新截屏。"
         case .noFrames:
             "没有获得可导出的画面。请确认目标窗口可见并重新开始截屏。"
         case .frameSizeChanged(

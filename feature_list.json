@@ -111,10 +111,10 @@
       "dependencies": [
         "V101-T03"
       ],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/V1_0_1_PLAN.md#v101-t04",
       "acceptance": "有效 .started 首帧后仅有 .idle 时仍可导出。快速结束保留可用尾帧及正确结束原因。取消后迟到帧不改写终态。尺寸变化与 Retina 元数据缺失路径通过验证。",
-      "evidence": ""
+      "evidence": "2026-12-02，macOS 26.7.4 (25G424)、Swift 6.4.2。从本地 main 的 c60989a 开始，基线 ./init.sh 退出 0。用同一 CaptureLifecycleTests runner 加测试接入在基线复跑，退出 1，有 19 项断言失败。修复后 swift run CaptureLifecycleTests 退出 0，72 项通过。覆盖有效 .started 后仅有 .idle、立即确认或跳过、两张缓冲尾帧按序处理（158×709，源行 0–708 逐像素一致）、尾帧触发高度上限（保留 654 px 并停止一次）、重复结束、启动中取消、迟到帧和启动错误、Retina 缺附件后恢复、真实窗口变化和独立位图变化。真机 1×：静止窗口确认后立即结束，420×392 PNG 与设置首帧逐字节一致。9 次真实滚轮事件后 7.78 ms 内完成结束操作，6 段追加，448×568 PNG 可完整解码。拖动 420×392 点窗口，应用于 448×420 点报告 resize，失败页仅提供返回。独立 ScreenCaptureKit 探针在静止、滚动及等比例拖动期间共观察到 83 张有效 .complete 帧。后一次拖动的 screenRect 从 508×508 变为 568×568 点，输出位图和舍入后的 contentRect 始终为 508×508，contentScale 从 1 变为约 0.8944。窗口 2× 缺附件路径由合成测试验证。修复后 ./init.sh 退出 0，构建及四套 runner 均通过。"
     },
     {
       "id": "V101-T05",

@@ -1,3 +1,4 @@
+import ScreenShotCore
 import SwiftUI
 
 @main

@@ -13,9 +13,33 @@ struct CaptureSessionView: View {
     }
 
     var body: some View {
+        Group {
+            if case .failed(let failure) = session.state {
+                ContentUnavailableView {
+                    Label("捕获失败", systemImage: "exclamationmark.triangle.fill")
+                } description: {
+                    Text(failure.message)
+                } actions: {
+                    Button("返回", action: goBack)
+                        .buttonStyle(.glass)
+                        .disabled(isLeaving)
+                }
+            } else {
+                captureContent
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(20)
+        .task { await session.start() }
+        .onDisappear {
+            Task { await session.cancel() }
+        }
+    }
+
+    private var captureContent: some View {
         VStack(spacing: 12) {
             HStack {
-                Label("\(session.window.appName) — \(session.window.title.isEmpty ? "（无标题）" : session.window.title)",
+                Label("\(session.appName) — \(session.windowTitle.isEmpty ? "（无标题）" : session.windowTitle)",
                       systemImage: "macwindow")
                     .lineLimit(1)
                 Spacer()
@@ -46,13 +70,7 @@ struct CaptureSessionView: View {
 
             ZStack {
                 if session.isAwaitingSetup {
-                    InsetSetupView(session: session) {
-                        isLeaving = true
-                        Task {
-                            await session.cancel()
-                            await onBack()
-                        }
-                    }
+                    InsetSetupView(session: session, onBack: goBack)
                 } else if let preview = session.preview {
                     ScrollView {
                         Image(decorative: preview, scale: 1)
@@ -61,21 +79,15 @@ struct CaptureSessionView: View {
                             .frame(maxWidth: .infinity)
                     }
                 } else {
-                    ContentUnavailableView("等待画面", systemImage: "rectangle.dashed",
-                                           description: Text("正在启动捕获…"))
+                    ProgressView(session.state == .finishing ? "正在结束…" : "正在等待画面…")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             HStack {
                 if let message = session.stateMessage {
-                    Label(
-                        message,
-                        systemImage: session.state.isFailure
-                            ? "exclamationmark.triangle.fill"
-                            : "info.circle"
-                    )
-                        .foregroundStyle(session.state.isFailure ? .orange : .secondary)
+                    Label(message, systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
                 if let exportMessage = session.exportMessage {
@@ -92,13 +104,7 @@ struct CaptureSessionView: View {
                 Spacer()
                 // 设置阶段的"返回"在 InsetSetupView 按钮行内（跳过设置左侧）
                 if !session.isAwaitingSetup {
-                    Button("返回") {
-                        isLeaving = true
-                        Task {
-                            await session.cancel()
-                            await onBack()
-                        }
-                    }
+                    Button("返回", action: goBack)
                         .buttonStyle(.glass)
                         .disabled(isLeaving || session.state == .finishing)
                 }
@@ -132,10 +138,19 @@ struct CaptureSessionView: View {
                 }
             }
         }
-        .padding(20)
-        .task { await session.start() }
-        .onDisappear {
-            Task { await session.cancel() }
+    }
+
+    private func goBack() {
+        guard !isLeaving else { return }
+        isLeaving = true
+        let wasActive = session.state.isActive
+        Task {
+            await session.cancel()
+            if wasActive, case .failed = session.state {
+                isLeaving = false
+                return
+            }
+            await onBack()
         }
     }
 
@@ -182,16 +197,6 @@ struct CaptureSessionView: View {
         }
         .font(.caption)
         .monospacedDigit()
-    }
-}
-
-private extension CapturePhase {
-    var isFailure: Bool {
-        if case .failed = self {
-            true
-        } else {
-            false
-        }
     }
 }
 

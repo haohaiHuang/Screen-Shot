@@ -21,10 +21,15 @@ let package = Package(
             name: "Stitching",
             path: "Sources/Stitching"
         ),
-        .executableTarget(
-            name: "ScreenShot",
+        .target(
+            name: "ScreenShotCore",
             dependencies: ["CaptureLifecycle", "CapturePermission", "ImageExport", "Stitching"],
             path: "Sources/ScreenShot"
+        ),
+        .executableTarget(
+            name: "ScreenShot",
+            dependencies: ["ScreenShotCore"],
+            path: "Sources/ScreenShotApp"
         ),
         // 无框架断言 runner：CLT 工具链无 XCTest/Testing 模块，
         // 用普通 executable + assert 式检查 + 退出码代替 testTarget
@@ -40,7 +45,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "CaptureLifecycleTests",
-            dependencies: ["CaptureLifecycle"],
+            dependencies: ["CaptureLifecycle", "ScreenShotCore"],
             path: "Tests/CaptureLifecycleTests"
         ),
         .executableTarget(
