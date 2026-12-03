@@ -5,8 +5,8 @@
 macOS 26+ 原生长截屏工具。选择任意可见应用窗口后，手动滚动内容，应用通过
 ScreenCaptureKit 捕获帧流，并使用 Vision 配准实时拼接成长图。
 
-当前稳定版本为 `v1.0.0`（MIT 许可）。应用支持窗口选择、Retina 捕获、实时拼接
-预览、PNG 保存和剪贴板复制，并具备权限恢复、拼接质量告警、导出状态及异常恢复、
+当前公开版本为 [v1.0.0](https://github.com/haohaiHuang/Screen-Shot/releases/tag/v1.0.0)（MIT 许可）。
+应用支持窗口选择、Retina 捕获、实时拼接预览、PNG 保存和剪贴板复制，并具备权限恢复、拼接质量告警、导出状态及异常恢复、
 动态区域遮罩（视频/GIF/动画）、iPhone 镜像窗口兼容、底部内容自动补回，以及
 截取前手动框选固定区域（标题栏/底栏/侧栏）。Ollama 为未来候选能力，未集成。
 
@@ -21,9 +21,9 @@ ScreenCaptureKit 捕获帧流，并使用 Vision 配准实时拼接成长图。
 
 ## 安装 v1.0.1 候选版
 
-候选版为 1.0.1（10），适用于搭载 Apple Silicon 的 macOS 26 或更新版本。
-将 `Screen-Shot-1.0.1.dmg` 和 `Screen-Shot-1.0.1.dmg.sha256` 放在同一目录，
-然后在该目录运行以下命令校验。
+`main` 分支包含 1.0.1（10）候选源码，适用于搭载 Apple Silicon 的 macOS 26 或更新版本。
+运行下方的打包命令后，在 `.build/app/` 找到 `Screen-Shot-1.0.1.dmg` 和校验文件，
+并从该目录校验 DMG。
 
 ```bash
 shasum -a 256 -c Screen-Shot-1.0.1.dmg.sha256

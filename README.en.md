@@ -7,8 +7,8 @@ any visible app window, scroll its content manually, and the app captures the fr
 stream via ScreenCaptureKit and stitches the frames into one long image in real time
 using Vision-based registration.
 
-Current stable release: `v1.0.0` (MIT licensed). Features include window selection,
-Retina capture, live stitching preview, PNG export and clipboard copy, permission
+The current public release is [v1.0.0](https://github.com/haohaiHuang/Screen-Shot/releases/tag/v1.0.0) (MIT licensed).
+Features include window selection, Retina capture, live stitching preview, PNG export and clipboard copy, permission
 recovery, stitch-quality warnings, export state handling with error recovery, dynamic
 region masking (video/GIF/animation), iPhone Mirroring window compatibility,
 automatic bottom-content recovery, and manual fixed-region selection (title bar /
@@ -27,9 +27,9 @@ neither XCTest nor swift-testing modules are available.
 
 ## Install the v1.0.1 Release Candidate
 
-The 1.0.1 (10) release candidate runs on Apple Silicon Macs with macOS 26 or later.
-Place `Screen-Shot-1.0.1.dmg` and `Screen-Shot-1.0.1.dmg.sha256` in the same directory.
-Run this command from that directory to check the checksum.
+The `main` branch contains the 1.0.1 (10) candidate source for Apple Silicon Macs
+running macOS 26 or later. The packaging command below puts the DMG and its checksum
+file in `.build/app/`. Run this command from that directory to verify the DMG.
 
 ```bash
 shasum -a 256 -c Screen-Shot-1.0.1.dmg.sha256
