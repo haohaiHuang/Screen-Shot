@@ -3,7 +3,7 @@
   "baseline": "v1.0.0",
   "branch": "main",
   "plan": "docs/V1_0_1_PLAN.md",
-  "note": "V101-T* 为当前稳定性修复任务，按计划顺序和依赖推进。V1-T* 保留 v1.0 的历史状态与验收证据。状态枚举：not-started / in-progress / done / partial / deferred。可执行状态为 not-started 和 in-progress。",
+  "note": "V101-T* 为当前稳定性修复任务，按计划顺序和依赖推进。V1-T* 保留 v1.0 的历史状态与验收证据。状态枚举：not-started / in-progress / done / partial / deferred。可执行状态为 not-started 和 in-progress。界面一致性改善候选已完成规划，见 docs/UI_IMPROVEMENT_PLAN.md，实施与验收尚未开始。",
   "features": [
     {
       "id": "V1-T01",
