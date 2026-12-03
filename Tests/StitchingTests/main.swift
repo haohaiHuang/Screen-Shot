@@ -802,6 +802,59 @@ do {
         check(false, "多栏固定区回归场景未产出图像")
     }
 
+    do {
+        // 固定顶底栏有独立纹理，正文按 60 px 排版并有不同标记，模拟 Chrome 多栏录帧。
+        let panelWidth = 760, panelHeight = 480
+        let panelLeft = 105, panelRight = 119, panelTop = 116, panelBottom = 60
+        let rowColors: [[UInt8]] = [[214, 200, 180, 255], [248, 251, 245, 255], [147, 181, 223, 255]]
+        func panelFrame(_ offset: Int) -> CGImage {
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(panelWidth * panelHeight * 4)
+            for y in 0..<panelHeight {
+                for x in 0..<panelWidth {
+                    if x < panelLeft || x >= panelWidth - panelRight || y < panelTop || y >= panelHeight - panelBottom {
+                        let column = x / 18, row = y / 16
+                        let tone = ((row * 97 + column * 53 + row * column * 29 + 119) ^ (row * 117 + column * 13)) % 78
+                        bytes += (2...10).contains(x % 18) && (2...12).contains(y % 16)
+                            ? [UInt8(tone / 2), UInt8(tone), UInt8(tone + 80), 255] : [45, 49, 60, 255]
+                    } else {
+                        let sourceY = y - panelTop + offset
+                        let row = sourceY / 60, column = (x - panelLeft) / 45
+                        let label = ((row * 63 + column * 59 + row * column * 11 + 91) ^ (row * 29 + column * 17)) % 65
+                        let labelY = 15 + label % 20
+                        if sourceY % 60 >= 58 {
+                            bytes += [165, 150, 140, 255]
+                        } else if (labelY..<(labelY + 3)).contains(sourceY % 60),
+                                  (5..<(14 + label % 15)).contains((x - panelLeft) % 45) {
+                            bytes += [75, 55, 45, 255]
+                        } else {
+                            bytes += rowColors[row % rowColors.count]
+                        }
+                    }
+                }
+            }
+            return imageFromBytes(bytes, width: panelWidth, height: panelHeight)
+        }
+        let panelFrames = [0, 40, 80].map(panelFrame)
+        let panelStitcher = appStitcher(safety: 72)
+        _ = try panelStitcher.appendFrame(panelFrames[0])
+        let panelAppends = try panelFrames.dropFirst().map { try panelStitcher.appendFrame($0) }
+        check(panelAppends.allSatisfy { if case .appended(newPixels: 40, confidence: _) = $0 { true } else { false } },
+              "T09 多栏正文两次准确追加 40 px", "事件 \(panelAppends)")
+        if let panel = panelStitcher.stitchedImage(), panel.width == panelWidth, panel.height == 440 {
+            let head = topDownRows(panelFrames[0]), tail = topDownRows(panelFrames[2]), actual = topDownRows(panel)
+            func bodyRow(_ pixels: [UInt8], _ y: Int) -> ArraySlice<UInt8> {
+                let row = y * panelWidth
+                return pixels[((row + panelLeft) * 4)..<((row + panelWidth - panelRight) * 4)]
+            }
+            check((panelTop..<panel.height).allSatisfy { y in
+                bodyRow(actual, y) == (y < 360 ? bodyRow(head, y) : bodyRow(tail, y - 80))
+            }, "T09 多栏正文全宽跨接缝逐像素一致")
+        } else {
+            check(false, "T09 多栏恢复完整窗口宽度与已验证正文高度")
+        }
+    }
+
     // 固定侧栏、顶部工具栏和页面点阵背景会共同压过滚动内容，使全帧配准永远锁在
     // dy=0；这是返回后重新开始真机失败的最小确定性模型。
     print("--- 固定背景下的配准自举 ---")
@@ -1240,6 +1293,22 @@ do {
     // 对齐误差 ~32 且空间分布均匀）。引擎应识别「均匀有界误差 + 高置信度 +
     // 小 dx」的重采样特征并信任 Vision dy 追加，而不是丢帧或转 unstableContent。
     print("--- 重采样流（镜像窗口模型） ---")
+    let stationaryFrame = cropFrame(tall, offsetY: 0, height: frameHeight)
+    let falseShift = ShiftMeasurement(dy: 18, dx: 0, confidence: 1)
+    check(!VisionStitcher().isResampledStream(
+        previous: stationaryFrame, current: stationaryFrame, dy: 18, m: falseShift
+    ), "T09 重采样流拒绝对齐误差高于静止基线的伪位移")
+    let shorterFrame = cropFrame(tall, offsetY: 0, height: frameHeight - 20)
+    let commonRows = TranslationMeasurer.alignedErrorStats(
+        previous: stationaryFrame, current: shorterFrame, dy: 0
+    )
+    check(commonRows?.mean == 0, "T09 同坐标误差统计只扫描两帧共有行")
+    let scrolledTwenty = cropFrame(tall, offsetY: 20, height: frameHeight)
+    let periodProbe = TranslationMeasurer.periodLockProbe(
+        previous: stationaryFrame, current: scrolledTwenty, dy: 236
+    )
+    check(periodProbe?.bestDY == 20 && periodProbe?.bestError == 0,
+          "T09 周期锁定探针逐像素检查小位移（含偶数行）")
     func resampledFrame(_ offset: Int, seed: Int) -> CGImage {
         let src = cropFrame(tall, offsetY: offset, height: frameHeight)
         // 非整数倍缩放 + 回缩，模拟镜像流的插值重采样

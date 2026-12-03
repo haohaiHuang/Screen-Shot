@@ -223,17 +223,17 @@ public enum TranslationMeasurer {
 
     /// 与 verifyOverlap 相同的抽样口径（中间 80% 列、隔行隔列），但覆盖整个重叠区
     /// （previous[dy..<H] vs current[0..<H-dy]）而非仅 dy 行——小 dy 时 dy 行样本
-    /// 只落在帧顶局部内容（如状态栏），无法代表整帧的误差分布；只统计不判决。
+    /// 只落在帧顶局部内容。dy 为 0 时统计同坐标误差，作为静止基线。
     public static func alignedErrorStats(
         previous: CGImage,
         current: CGImage,
         dy: Int,
         regions: Int = 3
     ) -> AlignedErrorStats? {
-        guard dy > 0, dy < previous.height, dy < current.height,
+        guard dy >= 0, dy < previous.height, dy < current.height,
               previous.width == current.width, regions > 0 else { return nil }
         let width = previous.width
-        let sampleHeight = previous.height - dy
+        let sampleHeight = min(previous.height - dy, current.height)
         guard sampleHeight > 0,
               let prevStrip = previous.cropping(to: CGRect(x: 0, y: dy, width: width, height: sampleHeight)),
               let currStrip = current.cropping(to: CGRect(x: 0, y: 0, width: width, height: sampleHeight)),
@@ -289,7 +289,7 @@ public enum TranslationMeasurer {
     /// 抽样口径与 alignedErrorStats 相同（中间 80% 列、行/列步长 3、全重叠区）；
     /// 各候选的重叠高度不同，但比较的是平均误差（与样本数无关），无总量偏差。
     /// 扫描分三段：小区间密扫（真实 dy 通常 <33，触发的离群 dy 恒 >96）+
-    /// 大区间粗扫（步长 ~dy/16）+ 最优点附近细化（±粗扫步长，步长 2）。
+    /// 大区间粗扫（步长 ~dy/16）+ 最优点附近逐像素细化（±粗扫步长）。
     public static func periodLockProbe(
         previous: CGImage,
         current: CGImage,
@@ -333,7 +333,7 @@ public enum TranslationMeasurer {
         var bestDY = -1
         var bestError = Double.greatestFiniteMagnitude
         // 小区间密扫：真实位移通常落在这里（触发阈值 96 远大于近期滚动速度）
-        for candidate in stride(from: 1, through: min(32, dy - 1), by: 2) {
+        for candidate in 1...min(32, dy - 1) {
             if let error = meanError(candidate), error < bestError {
                 bestError = error
                 bestDY = candidate
@@ -347,11 +347,11 @@ public enum TranslationMeasurer {
                 bestDY = candidate
             }
         }
-        // 细化：最优点 ±粗扫步长，步长 2
+        // 逐像素复核，避免相同奇偶性的候选跳过最佳对齐行。
         guard bestDY > 0 else { return nil }
         let refineLow = max(1, bestDY - coarseStep)
         let refineHigh = min(dy - 1, bestDY + coarseStep)
-        for candidate in stride(from: refineLow, through: refineHigh, by: 2) where candidate != bestDY {
+        for candidate in refineLow...refineHigh where candidate != bestDY {
             if let error = meanError(candidate), error < bestError {
                 bestError = error
                 bestDY = candidate
@@ -766,7 +766,7 @@ public final class VisionStitcher {
                 sides = (0, 0)
             } else if !cropsStaticSides {
                 sides = (0, 0)
-            } else if registration.usedMovingContent {
+            } else if registration.method == .moving {
                 sides = TranslationMeasurer.measureStaticSidesFromMotion(
                     previous: previous,
                     current: current,
@@ -901,11 +901,11 @@ public final class VisionStitcher {
                 return .unstableContent(dy: m.dy)
             }
         }
-        // 运动兜底已通过两级位移一致性、水平漂移、置信度和重叠门禁；
-        // 固定背景或视频会让逐像素校验必然失败，因此仅普通配准继续使用像素校验。
+        // 中区兜底已校验分段对齐误差，运动兜底已确认两级位移一致且横移受限。
+        // 普通配准仍需通过重叠校验，或满足重采样流验收条件。
         // 冻结的动态图块从校验抽样中排除，避免视频/GIF 反复触发误判丢帧。
         // 像素校验失败时，重采样流（镜像窗口等插值+压缩内容）走高置信度均匀误差通道。
-        let overlapVerified = registration.usedMovingContent
+        let overlapVerified = registration.method != .full
             || TranslationMeasurer.verifyOverlap(
                 previous: previous,
                 current: current,
@@ -1091,8 +1091,10 @@ public final class VisionStitcher {
     }
 
     private struct Registration {
+        enum Method { case full, moving, centered }
+
         let measurement: ShiftMeasurement
-        let usedMovingContent: Bool
+        let method: Method
     }
 
     /// 帧尺寸变化（首帧、几何锁定裁边）时按新尺寸重建检测器。
@@ -1123,7 +1125,11 @@ public final class VisionStitcher {
                   previous: previous, current: current, dy: dy
               ),
               stats.mean <= resampledStreamMaxMeanError,
-              stats.regionMax <= stats.mean * resampledStreamUniformity else {
+              stats.regionMax <= stats.mean * resampledStreamUniformity,
+              let stationary = TranslationMeasurer.alignedErrorStats(
+                  previous: previous, current: current, dy: 0
+              ),
+              stats.mean < stationary.mean else {
             return false
         }
         // 周期锁定探测（083213）：上述统计放行后才触发，且仅针对离群大步长。
@@ -1174,31 +1180,57 @@ public final class VisionStitcher {
             previous: previous,
             current: current
         )
-        guard measurement.dy < minShift,
-              let quickMeasurement = try? TranslationMeasurer.measureMovingContent(
-                  previous: previous,
-                  current: current
-              ),
-              quickMeasurement.dy >= minShift,
-              let movingMeasurement = try? TranslationMeasurer.measureMovingContent(
-                  previous: previous,
-                  current: current,
-                  maximumProbeWidth: 320,
-                  preservesSourceRows: true
-              ),
-              movingMeasurement.dy >= minShift,
-              abs(quickMeasurement.dy - movingMeasurement.dy)
-                  <= max(4, abs(movingMeasurement.dy) * 0.08),
-              abs(movingMeasurement.dx) <= max(8, Double(current.width) * 0.01) else {
-            return Registration(
-                measurement: measurement,
-                usedMovingContent: false
-            )
+        guard measurement.dy < minShift else {
+            return Registration(measurement: measurement, method: .full)
         }
-        return Registration(
-            measurement: movingMeasurement,
-            usedMovingContent: true
+
+        if let centered = measureCenteredContent(previous: previous, current: current) {
+            return Registration(measurement: centered, method: .centered)
+        }
+
+        let maxHorizontalShift = max(8, Double(current.width) * 0.01)
+        if let quick = try? TranslationMeasurer.measureMovingContent(previous: previous, current: current),
+           quick.dy >= minShift, abs(quick.dx) <= maxHorizontalShift,
+           let precise = try? TranslationMeasurer.measureMovingContent(
+               previous: previous, current: current, maximumProbeWidth: 320, preservesSourceRows: true
+           ),
+           precise.dy >= minShift, abs(precise.dx) <= maxHorizontalShift,
+           abs(quick.dy - precise.dy) <= max(4, abs(precise.dy) * 0.08),
+           hasInteriorMotion(previous: previous, current: current) {
+            return Registration(measurement: precise, method: .moving)
+        }
+
+        return Registration(measurement: measurement, method: .full)
+    }
+
+    /// 窗口激活时边缘控件也会移动。仅边缘变化不足以确认正文滚动。
+    private func hasInteriorMotion(previous: CGImage, current: CGImage) -> Bool {
+        let rect = CGRect(x: 0, y: current.height / 4, width: current.width, height: current.height / 2)
+        guard let before = previous.cropping(to: rect), let after = current.cropping(to: rect),
+              let stationary = TranslationMeasurer.alignedErrorStats(previous: before, current: after, dy: 0)
+        else { return false }
+        return stationary.mean > 1
+    }
+
+    /// 全窗配准未得到向下位移时，用远离固定栏的原始像素校验重叠区各段。
+    private func measureCenteredContent(previous: CGImage, current: CGImage) -> ShiftMeasurement? {
+        let insetX = current.width / 5
+        let rect = CGRect(
+            x: insetX, y: current.height / 4,
+            width: current.width - 2 * insetX, height: current.height / 2
         )
+        guard let before = previous.cropping(to: rect), let after = current.cropping(to: rect),
+              let stationary = TranslationMeasurer.alignedErrorStats(previous: before, current: after, dy: 0),
+              stationary.mean > 1,
+              let measurement = try? TranslationMeasurer.measure(previous: before, current: after),
+              measurement.dy >= minShift, measurement.dy <= Double(after.height / 2),
+              measurement.confidence >= confidenceThreshold,
+              abs(measurement.dx) <= 2,
+              let aligned = TranslationMeasurer.alignedErrorStats(
+                  previous: before, current: after, dy: Int(measurement.dy.rounded())
+              ),
+              aligned.regionMax <= min(16, stationary.mean * 0.6) else { return nil }
+        return measurement
     }
 
     private func cropSides(_ frame: CGImage, left: Int, right: Int) -> CGImage? {

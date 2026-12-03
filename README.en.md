@@ -10,7 +10,7 @@ using Vision-based registration.
 Current stable release: `v1.0.0` (MIT licensed). Features include window selection,
 Retina capture, live stitching preview, PNG export and clipboard copy, permission
 recovery, stitch-quality warnings, export state handling with error recovery, dynamic
-content freezing (video/GIF/animation), iPhone Mirroring window compatibility,
+region masking (video/GIF/animation), iPhone Mirroring window compatibility,
 automatic bottom-content recovery, and manual fixed-region selection (title bar /
 bottom bar / sidebars) before capture. Ollama remains a future candidate capability,
 not yet integrated.
@@ -24,6 +24,21 @@ not yet integrated.
 Full Xcode is not required for the current SwiftPM workflow. The project uses a
 framework-free assertion runner because only Command Line Tools are installed, so
 neither XCTest nor swift-testing modules are available.
+
+## Install the v1.0.1 Release Candidate
+
+The 1.0.1 (10) release candidate runs on Apple Silicon Macs with macOS 26 or later.
+Place `Screen-Shot-1.0.1.dmg` and `Screen-Shot-1.0.1.dmg.sha256` in the same directory.
+Run this command from that directory to check the checksum.
+
+```bash
+shasum -a 256 -c Screen-Shot-1.0.1.dmg.sha256
+```
+
+Once the checksum passes, open the DMG and drag Screen-Shot into Applications. The
+local candidate is ad-hoc signed and passed `codesign --verify --deep --strict`.
+Developer ID signing, notarization, and installation with default Gatekeeper settings
+on a clean Mac are tracked under V1-T04.
 
 ## Build & Run
 
@@ -135,10 +150,12 @@ Tests/StitchingTests/        synthetic sequence tests and optional real-frame re
 - Stable bottom content inside the 72 px safety margin is recovered automatically at
   the end of capture (V1-T02); if floating elements are present the recovery is
   skipped and the very bottom of the page may still be missing ~72 px.
-- Video, GIF, and animation regions are detected and frozen automatically so they do
-  not participate in registration (V1-T01); with large dynamic regions the app prompts
-  you to slow down. Extremely low-texture pages (uniform background) may have bottom
-  content over-cropped — a known limitation (V1-T03 partial).
+- The app automatically detects and masks regions with video, GIFs, or animation.
+  Vision estimates displacement from the original frames, and overlap verification
+  skips masked tiles in current-frame coordinates. Large dynamic regions may trigger
+  a prompt to slow down.
+- Extremely low-texture pages (uniform background) may have bottom content
+  over-cropped (V1-T03 partial).
 
 ## License
 
