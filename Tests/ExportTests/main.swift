@@ -1,8 +1,8 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import ImageIO
 import ImageExport
+import ImageIO
 
 @main
 struct ExportTestRunner {
@@ -185,9 +185,9 @@ struct ExportTestRunner {
 
     private static func checkPNG(at url: URL, matching image: CGImage, _ message: String) {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              decoded.width == image.width, decoded.height == image.height,
-              decoded.dataProvider?.data != nil
+            let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
+            decoded.width == image.width, decoded.height == image.height,
+            decoded.dataProvider?.data != nil
         else {
             fail(message)
         }

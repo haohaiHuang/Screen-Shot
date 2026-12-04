@@ -33,7 +33,7 @@ public struct StitchQualityTracker: Sendable {
             consecutiveFailureCount = 0
             warning = nil
         case .lowConfidence, .verificationFailed, .insufficientOverlap, .unexpectedMotion,
-             .unstableContent:
+            .unstableContent:
             if consecutiveFailureCount < Int.max {
                 consecutiveFailureCount += 1
             }

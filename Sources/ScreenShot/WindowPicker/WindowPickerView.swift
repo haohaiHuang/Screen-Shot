@@ -38,11 +38,12 @@ struct WindowPickerView: View {
                         ? "正在检查屏幕录制权限…"
                         : "正在枚举窗口…"
                 )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if catalog.permissionState == .denied {
                 Spacer()
             } else if catalog.windows.isEmpty && catalog.errorMessage == nil {
-                ContentUnavailableView("没有可用窗口", systemImage: "macwindow.on.rectangle", description: Text("请确认其他应用有打开的窗口，然后点击刷新"))
+                ContentUnavailableView(
+                    "没有可用窗口", systemImage: "macwindow.on.rectangle", description: Text("请确认其他应用有打开的窗口，然后点击刷新"))
             } else {
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 16) {
@@ -75,8 +76,8 @@ struct WindowPickerView: View {
                     ? "请在系统设置中允许本应用，然后点击“退出并重新打开”使权限生效。"
                     : "首次使用可点击“请求权限”。如果系统不再弹出提示，请前往系统设置开启。"
             )
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
             if let error = catalog.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle")
@@ -111,9 +112,11 @@ struct WindowPickerView: View {
                 }
 
                 Button("打开屏幕录制设置") {
-                    guard let url = URL(
-                        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-                    ) else { return }
+                    guard
+                        let url = URL(
+                            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                        )
+                    else { return }
                     NSWorkspace.shared.open(url)
                 }
                 .buttonStyle(.glass)

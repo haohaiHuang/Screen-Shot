@@ -24,7 +24,7 @@ func check(_ condition: Bool, _ name: String, _ detail: String = "") {
 struct LCG {
     var state: UInt64
     mutating func next() -> UInt64 {
-        state = state &* 6364136223846793005 &+ 1442695040888963407
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
         return state >> 11
     }
     mutating func nextDouble() -> Double { Double(next() % 1_000_000) / 1_000_000.0 }
@@ -65,7 +65,9 @@ func makeTallImage(width: Int, height: Int) -> CGImage {
         let y = rng.nextDouble() * Double(height)
         let w = 4 + rng.nextDouble() * 60
         let h = 2 + rng.nextDouble() * 24
-        let r = rng.nextDouble(), g = rng.nextDouble(), b = rng.nextDouble()
+        let r = rng.nextDouble()
+        let g = rng.nextDouble()
+        let b = rng.nextDouble()
         ctx.setFillColor(red: r, green: g, blue: b, alpha: 0.85)
         switch Int(rng.next() % 3) {
         case 0: ctx.fill(CGRect(x: x, y: y, width: w, height: h))
@@ -116,11 +118,12 @@ func makePeriodicCards(width: Int, period: Int, periods: Int) -> CGImage {
             let y = Double(y0 + 18) + rng.nextDouble() * 84
             let g = rng.nextDouble()
             ctx.setFillColor(red: g, green: g, blue: g, alpha: 0.5)
-            ctx.fill(CGRect(
-                x: x, y: y,
-                width: 6 + rng.nextDouble() * 20,
-                height: 6 + rng.nextDouble() * 12
-            ))
+            ctx.fill(
+                CGRect(
+                    x: x, y: y,
+                    width: 6 + rng.nextDouble() * 20,
+                    height: 6 + rng.nextDouble() * 12
+                ))
         }
         // 无公度竖条（水平锚点，避免 dx 歧义——同 makeTallImage 的边条经验）
         ctx.setFillColor(red: 0.85, green: 0.3, blue: 0.3, alpha: 1)
@@ -183,7 +186,9 @@ motionQuality.record(.unexpectedMotion(dy: -120))
 check(motionQuality.consecutiveFailureCount == 1, "明显反向位移计为质量失败")
 
 do {
-    let width = 400, tallHeight = 3000, frameHeight = 600
+    let width = 400
+    let tallHeight = 3000
+    let frameHeight = 600
     let tall = makeTallImage(width: width, height: tallHeight)
     // 滚动位置：步长不一（37~400px），含接近帧高的大步长
     let offsets = [0, 37, 120, 260, 450, 700, 990, 1270, 1540, 1800, 2200, 2400]
@@ -195,9 +200,10 @@ do {
         let actual = Double(offsets[i] - offsets[i - 1])
         let m = try TranslationMeasurer.measure(previous: frames[i - 1], current: frames[i])
         let err = abs(m.dy - actual)
-        check(err < 2.0,
-              "step \(i): dy=\(String(format: "%.2f", m.dy)) 实际=\(Int(actual))",
-              "误差 \(String(format: "%.2f", err))px, 置信度 \(m.confidence)")
+        check(
+            err < 2.0,
+            "step \(i): dy=\(String(format: "%.2f", m.dy)) 实际=\(Int(actual))",
+            "误差 \(String(format: "%.2f", err))px, 置信度 \(m.confidence)")
         check(m.confidence >= 0.5, "step \(i): 置信度 \(m.confidence) >= 0.5")
         check(abs(m.dx) < 2.0, "step \(i): 水平漂移 dx=\(String(format: "%.2f", m.dx)) < 2px")
     }
@@ -210,9 +216,10 @@ do {
     for i in 1..<hFrames.count {
         let actual = Double(xOffsets[i] - xOffsets[i - 1])
         let m = try TranslationMeasurer.measure(previous: hFrames[i - 1], current: hFrames[i])
-        check(abs(m.dx - actual) < 2.0,
-              "hstep \(i): dx=\(String(format: "%.2f", m.dx)) 实际=\(Int(actual))",
-              "误差 \(String(format: "%.2f", abs(m.dx - actual)))px")
+        check(
+            abs(m.dx - actual) < 2.0,
+            "hstep \(i): dx=\(String(format: "%.2f", m.dx)) 实际=\(Int(actual))",
+            "误差 \(String(format: "%.2f", abs(m.dx - actual)))px")
         check(abs(m.dy) < 2.0, "hstep \(i): 垂直漂移 dy=\(String(format: "%.2f", m.dy)) < 2px")
     }
 
@@ -225,20 +232,23 @@ do {
     let stitched = stitcher.stitchedImage()
     let expectedHeight = frameHeight + offsets.last!
     let heightErr = abs((stitched?.height ?? -1) - expectedHeight)
-    check(heightErr <= frames.count / 2 + 1,
-          "长图高度 \(stitched?.height ?? -1) ≈ \(expectedHeight)",
-          "偏差 \(heightErr)px")
+    check(
+        heightErr <= frames.count / 2 + 1,
+        "长图高度 \(stitched?.height ?? -1) ≈ \(expectedHeight)",
+        "偏差 \(heightErr)px")
 
     // 3) 内容一致性：远离接缝采样若干行，与源图对应行（容忍 ±1px 舍入）逐像素一致
     print("--- 内容一致性抽样 ---")
     if let stitched,
-       let stitchedData = TranslationMeasurer.tightPixels(stitched),
-       let tallData = TranslationMeasurer.tightPixels(tall) {
+        let stitchedData = TranslationMeasurer.tightPixels(stitched),
+        let tallData = TranslationMeasurer.tightPixels(tall)
+    {
         let bpr = width * 4
         func row(_ data: Data, _ y: Int) -> [UInt8] {
             Array(data[(y * bpr)..<(y * bpr + width * 4)])
         }
-        var mismatched = 0, sampled = 0
+        var mismatched = 0
+        var sampled = 0
         var y = 7
         let sampleLimit = min(expectedHeight, stitched.height) - 7
         while y < sampleLimit {
@@ -259,12 +269,15 @@ do {
     print("--- 重叠区校验 ---")
     let pair = (frames[3], frames[4])
     let correctDY = offsets[4] - offsets[3]
-    check(TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY),
-          "正确 dy=\(correctDY) 通过校验")
-    check(!TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY + 30),
-          "错位 dy=\(correctDY + 30) 被拒绝")
-    check(!TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY - 25),
-          "错位 dy=\(correctDY - 25) 被拒绝")
+    check(
+        TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY),
+        "正确 dy=\(correctDY) 通过校验")
+    check(
+        !TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY + 30),
+        "错位 dy=\(correctDY + 30) 被拒绝")
+    check(
+        !TranslationMeasurer.verifyOverlap(previous: pair.0, current: pair.1, dy: correctDY - 25),
+        "错位 dy=\(correctDY - 25) 被拒绝")
 
     // 6) 静止帧：dy≈0 应丢弃不追加
     print("--- 静止帧丢弃 ---")
@@ -298,11 +311,12 @@ do {
         Array(TranslationMeasurer.tightPixels(image)!)
     }
     func imageFromBytes(_ bytes: [UInt8], width w: Int, height h: Int) -> CGImage {
-        CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
-                bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                provider: CGDataProvider(data: Data(bytes) as CFData)!,
-                decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        CGImage(
+            width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: CGDataProvider(data: Data(bytes) as CFData)!,
+            decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }
 
     let tallRows = topDownRows(tall)
@@ -315,7 +329,7 @@ do {
         var row = [UInt8]()
         row.reserveCapacity(bpr)
         for x in 0..<width {
-            let noise = ((r &* 2654435761) ^ (x &* 40503) ^ (seed &* 97)) % 13 - 6
+            let noise = ((r &* 2_654_435_761) ^ (x &* 40503) ^ (seed &* 97)) % 13 - 6
             let value = UInt8(clamping: base + noise)
             row.append(contentsOf: [value, value, value, 255])
         }
@@ -333,15 +347,17 @@ do {
 
     let mOffsets = [0, 60, 150, 300, 500]
     let mFrames = mOffsets.map(marginFrame)
-    check(TranslationMeasurer.measureStaticBottom(previous: mFrames[1], current: mFrames[2], maxHeight: 100) == margin,
-          "measureStaticBottom 实测边距 = \(margin)")
+    check(
+        TranslationMeasurer.measureStaticBottom(previous: mFrames[1], current: mFrames[2], maxHeight: 100) == margin,
+        "measureStaticBottom 实测边距 = \(margin)")
 
     // 现象留档：整帧直接测量会被静态边距锁到 dy≈0——这是生产代码补偿路径
     // （measureStaticBottom 实测边距→裁剪内容区重测）存在的前提，若未来 macOS
     // Vision 行为变化使此断言失败，应重新评估补偿路径的必要性
     let raw = try TranslationMeasurer.measure(previous: mFrames[0], current: mFrames[1])
-    check(abs(raw.dy) < 1.0, "整帧测量被静态边距锁到 dy≈0（补偿路径前提）",
-          "实际 dy=\(String(format: "%.2f", raw.dy))")
+    check(
+        abs(raw.dy) < 1.0, "整帧测量被静态边距锁到 dy≈0（补偿路径前提）",
+        "实际 dy=\(String(format: "%.2f", raw.dy))")
 
     let mStitcher = VisionStitcher()
     for frame in mFrames {
@@ -354,7 +370,8 @@ do {
         check(mImage.height == expectedMHeight, "带边距长图高度 \(mImage.height) = \(expectedMHeight)")
         let mRows = topDownRows(mImage)
         func mRow(_ data: [UInt8], _ y: Int) -> [UInt8] { Array(data[(y * bpr)..<((y + 1) * bpr)]) }
-        var mMismatched = 0, mSampled = 0
+        var mMismatched = 0
+        var mSampled = 0
         var y = 11
         while y < expectedMHeight - 11 {
             // 接缝 ±3px 不采样（首帧边距已移除，接缝位于 contentH + offsets[i]）
@@ -413,8 +430,9 @@ do {
     }
     let wOffsets = [0, 60, 150]
     let wFrames = wOffsets.map(wFrame)
-    check(TranslationMeasurer.measureStaticBottom(previous: wFrames[1], current: wFrames[2], maxHeight: 100) > wMargin,
-          "同坐标静止行使单对实测边距高估（> \(wMargin)）")
+    check(
+        TranslationMeasurer.measureStaticBottom(previous: wFrames[1], current: wFrames[2], maxHeight: 100) > wMargin,
+        "同坐标静止行使单对实测边距高估（> \(wMargin)）")
     let wStitcher = VisionStitcher()
     for frame in wFrames {
         _ = try wStitcher.appendFrame(frame)
@@ -424,7 +442,8 @@ do {
         check(wImage.height == expectedWHeight, "高估场景长图高度 \(wImage.height) = \(expectedWHeight)")
         let wRows = topDownRows(wImage)
         func wRow(_ data: [UInt8], _ y: Int) -> [UInt8] { Array(data[(y * bpr)..<((y + 1) * bpr)]) }
-        var wMismatched = 0, wSampled = 0
+        var wMismatched = 0
+        var wSampled = 0
         var y = 11
         while y < expectedWHeight - 11 {
             // 首帧边距已移除，接缝位于 wContentH + offsets[i]
@@ -478,8 +497,9 @@ do {
     let firstSeamAppend = try seamStitcher.appendFrame(seamFrames[1])
     check(seamStitcher.usedHeight == 620, "T05 首次追加验证到源行 619", "高度 \(seamStitcher.usedHeight)，事件 \(firstSeamAppend)")
     let secondSeamAppend = try seamStitcher.appendFrame(seamFrames[2])
-    check(seamStitcher.usedHeight == 718, "T05 第二次追加连续覆盖源行 620–717",
-          "高度 \(seamStitcher.usedHeight)，事件 \(secondSeamAppend)")
+    check(
+        seamStitcher.usedHeight == 718, "T05 第二次追加连续覆盖源行 620–717",
+        "高度 \(seamStitcher.usedHeight)，事件 \(secondSeamAppend)")
     if let image = seamStitcher.stitchedImage(), image.width == width {
         let rows = topDownRows(image)
         check(rows == Array(seamSource.prefix(718 * bpr)), "T05 接缝成品与源图逐像素一致")
@@ -495,7 +515,8 @@ do {
     // 9) 固定左右栏：浏览器侧栏/窗口边框不随页面滚动，不应进入每个追加 strip。
     // 真机缺陷表现为左下链接预览地址和两侧圆角在每道接缝重复。
     print("--- 固定左右栏裁剪 ---")
-    let sideLeft = 40, sideRight = 20
+    let sideLeft = 40
+    let sideRight = 20
     let sideFrameWidth = width + sideLeft + sideRight
     let sideBPR = sideFrameWidth * 4
     func sideFrame(_ offset: Int) -> CGImage {
@@ -701,8 +722,9 @@ do {
         _ = try sideStitcher.appendFrame(frame)
     }
     if let sideImage = sideStitcher.stitchedImage() {
-        check(sideImage.width == width,
-              "固定左右栏被裁掉：输出宽 \(sideImage.width) = 内容宽 \(width)")
+        check(
+            sideImage.width == width,
+            "固定左右栏被裁掉：输出宽 \(sideImage.width) = 内容宽 \(width)")
     } else {
         check(false, "固定左右栏拼接未产出图像")
     }
@@ -721,7 +743,8 @@ do {
         if let preservedContent = preserved.cropping(
             to: CGRect(x: sideLeft, y: 0, width: width, height: preserved.height)
         ),
-           let croppedOnly = sideStitcher.stitchedImage() {
+            let croppedOnly = sideStitcher.stitchedImage()
+        {
             check(
                 topDownRows(preservedContent) == topDownRows(croppedOnly),
                 "恢复侧栏未改变中间滚动内容"
@@ -804,8 +827,12 @@ do {
 
     do {
         // 固定顶底栏有独立纹理，正文按 60 px 排版并有不同标记，模拟 Chrome 多栏录帧。
-        let panelWidth = 760, panelHeight = 480
-        let panelLeft = 105, panelRight = 119, panelTop = 116, panelBottom = 60
+        let panelWidth = 760
+        let panelHeight = 480
+        let panelLeft = 105
+        let panelRight = 119
+        let panelTop = 116
+        let panelBottom = 60
         let rowColors: [[UInt8]] = [[214, 200, 180, 255], [248, 251, 245, 255], [147, 181, 223, 255]]
         func panelFrame(_ offset: Int) -> CGImage {
             var bytes: [UInt8] = []
@@ -813,19 +840,23 @@ do {
             for y in 0..<panelHeight {
                 for x in 0..<panelWidth {
                     if x < panelLeft || x >= panelWidth - panelRight || y < panelTop || y >= panelHeight - panelBottom {
-                        let column = x / 18, row = y / 16
+                        let column = x / 18
+                        let row = y / 16
                         let tone = ((row * 97 + column * 53 + row * column * 29 + 119) ^ (row * 117 + column * 13)) % 78
-                        bytes += (2...10).contains(x % 18) && (2...12).contains(y % 16)
+                        bytes +=
+                            (2...10).contains(x % 18) && (2...12).contains(y % 16)
                             ? [UInt8(tone / 2), UInt8(tone), UInt8(tone + 80), 255] : [45, 49, 60, 255]
                     } else {
                         let sourceY = y - panelTop + offset
-                        let row = sourceY / 60, column = (x - panelLeft) / 45
+                        let row = sourceY / 60
+                        let column = (x - panelLeft) / 45
                         let label = ((row * 63 + column * 59 + row * column * 11 + 91) ^ (row * 29 + column * 17)) % 65
                         let labelY = 15 + label % 20
                         if sourceY % 60 >= 58 {
                             bytes += [165, 150, 140, 255]
                         } else if (labelY..<(labelY + 3)).contains(sourceY % 60),
-                                  (5..<(14 + label % 15)).contains((x - panelLeft) % 45) {
+                            (5..<(14 + label % 15)).contains((x - panelLeft) % 45)
+                        {
                             bytes += [75, 55, 45, 255]
                         } else {
                             bytes += rowColors[row % rowColors.count]
@@ -839,17 +870,21 @@ do {
         let panelStitcher = appStitcher(safety: 72)
         _ = try panelStitcher.appendFrame(panelFrames[0])
         let panelAppends = try panelFrames.dropFirst().map { try panelStitcher.appendFrame($0) }
-        check(panelAppends.allSatisfy { if case .appended(newPixels: 40, confidence: _) = $0 { true } else { false } },
-              "T09 多栏正文两次准确追加 40 px", "事件 \(panelAppends)")
+        check(
+            panelAppends.allSatisfy { if case .appended(newPixels: 40, confidence: _) = $0 { true } else { false } },
+            "T09 多栏正文两次准确追加 40 px", "事件 \(panelAppends)")
         if let panel = panelStitcher.stitchedImage(), panel.width == panelWidth, panel.height == 440 {
-            let head = topDownRows(panelFrames[0]), tail = topDownRows(panelFrames[2]), actual = topDownRows(panel)
+            let head = topDownRows(panelFrames[0])
+            let tail = topDownRows(panelFrames[2])
+            let actual = topDownRows(panel)
             func bodyRow(_ pixels: [UInt8], _ y: Int) -> ArraySlice<UInt8> {
                 let row = y * panelWidth
                 return pixels[((row + panelLeft) * 4)..<((row + panelWidth - panelRight) * 4)]
             }
-            check((panelTop..<panel.height).allSatisfy { y in
-                bodyRow(actual, y) == (y < 360 ? bodyRow(head, y) : bodyRow(tail, y - 80))
-            }, "T09 多栏正文全宽跨接缝逐像素一致")
+            check(
+                (panelTop..<panel.height).allSatisfy { y in
+                    bodyRow(actual, y) == (y < 360 ? bodyRow(head, y) : bodyRow(tail, y - 80))
+                }, "T09 多栏正文全宽跨接缝逐像素一致")
         } else {
             check(false, "T09 多栏恢复完整窗口宽度与已验证正文高度")
         }
@@ -945,9 +980,10 @@ do {
     }
 
     print("--- V101-T03 固定背景追加基准 ---")
-    let baselineFrames = Dictionary(uniqueKeysWithValues: [0, 1, 2, 3, 4, 30, 60, 90, 120].map {
-        ($0, fixedBackdropFrame($0))
-    })
+    let baselineFrames = Dictionary(
+        uniqueKeysWithValues: [0, 1, 2, 3, 4, 30, 60, 90, 120].map {
+            ($0, fixedBackdropFrame($0))
+        })
     let firstSeam = frameHeight - 72
     let secondSeam = firstSeam + 60
     let expectedBaselineHeight = secondSeam + 60
@@ -955,7 +991,7 @@ do {
         ("直接下滚", [0, 60, 120], nil),
         ("回滚后再下滚", [0, 60, 0, 30, 60, 120], nil),
         ("微小步长", [0, 1, 2, 3, 4, 60, 120], nil),
-        ("静止与拒绝后再下滚", [0, 60, 60, 90, 120], 90),
+        ("静止与拒绝后再下滚", [0, 60, 60, 90, 120], 90)
     ]
     for (name, offsets, rejectAt) in routes {
         let stitcher = VisionStitcher()
@@ -975,16 +1011,18 @@ do {
                 check(event == .firstFrame(height: frameHeight), "T03 \(name)从首帧开始", "\(event)")
             } else if offset == rejectAt {
                 if case .lowConfidence = event {
-                    check(stitcher.usedHeight == height && stitcher.segmentCount == count,
-                          "T03 低置信度拒绝保留画布高度和段数")
+                    check(
+                        stitcher.usedHeight == height && stitcher.segmentCount == count,
+                        "T03 低置信度拒绝保留画布高度和段数")
                 } else {
                     check(false, "T03 低置信度拒绝", "\(event)")
                 }
             } else if (offset == 60 || offset == 120) && offset > committedOffset {
                 let expectedPixels = offset - committedOffset
                 if case .appended(newPixels: expectedPixels, confidence: _) = event {
-                    check(stitcher.usedHeight == firstSeam + offset && stitcher.segmentCount == count + 1,
-                          "T03 \(name)到 \(offset)px 后的画布高度和段数")
+                    check(
+                        stitcher.usedHeight == firstSeam + offset && stitcher.segmentCount == count + 1,
+                        "T03 \(name)到 \(offset)px 后的画布高度和段数")
                 } else {
                     check(false, "T03 \(name)到 \(offset)px 时追加 \(expectedPixels)px", "\(event)")
                 }
@@ -992,28 +1030,32 @@ do {
             } else {
                 let appended: Bool
                 if case .appended = event { appended = true } else { appended = false }
-                check(!appended && stitcher.usedHeight == height && stitcher.segmentCount == count,
-                      "T03 \(name)在 \(offset)px 不新增正文", "\(event)，高度 \(height) → \(stitcher.usedHeight)")
+                check(
+                    !appended && stitcher.usedHeight == height && stitcher.segmentCount == count,
+                    "T03 \(name)在 \(offset)px 不新增正文", "\(event)，高度 \(height) → \(stitcher.usedHeight)")
             }
         }
 
         let result = stitcher.stitchedImage()
         guard let result, result.width == bootstrapWidth, result.height == expectedBaselineHeight else {
-            check(false, "T03 \(name)输出 \(bootstrapWidth)×\(expectedBaselineHeight)",
-                  "实际 \(result?.width ?? 0)×\(result?.height ?? 0)")
+            check(
+                false, "T03 \(name)输出 \(bootstrapWidth)×\(expectedBaselineHeight)",
+                "实际 \(result?.width ?? 0)×\(result?.height ?? 0)")
             continue
         }
-        let body = result.cropping(to: CGRect(
-            x: bootstrapLeft, y: bootstrapTop, width: width, height: expectedBaselineHeight - bootstrapTop
-        ))!
+        let body = result.cropping(
+            to: CGRect(
+                x: bootstrapLeft, y: bootstrapTop, width: width, height: expectedBaselineHeight - bootstrapTop
+            ))!
         let bodyBytes = topDownRows(body)
         let sourceBytes = tallRows.prefix(bodyBytes.count)
         check(bodyBytes.elementsEqual(sourceBytes), "T03 \(name)正文逐像素覆盖相同源行")
         for seam in [firstSeam, secondSeam] {
             let sourceY = seam - bootstrapTop
             let rows = ((sourceY - 1) * bpr)..<((sourceY + 1) * bpr)
-            check(bodyBytes[rows].elementsEqual(sourceBytes[rows]),
-                  "T03 \(name)接缝 \(seam) 两侧对应源行 \(sourceY - 1)、\(sourceY)")
+            check(
+                bodyBytes[rows].elementsEqual(sourceBytes[rows]),
+                "T03 \(name)接缝 \(seam) 两侧对应源行 \(sourceY - 1)、\(sourceY)")
         }
     }
 
@@ -1137,7 +1179,9 @@ do {
 
     print("--- V101-T07 动态遮罩坐标 ---")
     do {
-        let width = 64, height = 128, dy = 32
+        let width = 64
+        let height = 128
+        let dy = 32
         let source = makeTallImage(width: width, height: height + dy)
         let previous = cropFrame(source, offsetY: 0, height: height)
         let alignedCurrent = cropFrame(source, offsetY: dy, height: height)
@@ -1161,16 +1205,19 @@ do {
         tracker.recordAlignedOverlap(previous: previous, current: first, dy: dy)
         tracker.recordAlignedOverlap(previous: previous, current: current, dy: dy)
         check(tracker.frozenTiles == [2, 3], "T07 只有当前帧第 32–63 行被冻结")
-        check(TranslationMeasurer.verifyOverlap(previous: previous, current: current, dy: dy, tolerance: 0),
-              "T07 当前帧第 0–31 行与前帧第 32–63 行完全匹配")
-        check(TranslationMeasurer.verifyOverlap(
-            previous: previous, current: current, dy: dy, tolerance: 0, excluding: tracker
-        ), "T07 有动态遮罩时第 0–31 行仍参与重叠校验并通过")
+        check(
+            TranslationMeasurer.verifyOverlap(previous: previous, current: current, dy: dy, tolerance: 0),
+            "T07 当前帧第 0–31 行与前帧第 32–63 行完全匹配")
+        check(
+            TranslationMeasurer.verifyOverlap(
+                previous: previous, current: current, dy: dy, tolerance: 0, excluding: tracker
+            ), "T07 有动态遮罩时第 0–31 行仍参与重叠校验并通过")
 
         let damaged = changingRows(0..<32, in: current, by: 0x80)
-        check(!TranslationMeasurer.verifyOverlap(
-            previous: previous, current: damaged, dy: dy, excluding: tracker
-        ), "T07 当前帧第 0–31 行失配时仍被拒绝")
+        check(
+            !TranslationMeasurer.verifyOverlap(
+                previous: previous, current: damaged, dy: dy, excluding: tracker
+            ), "T07 当前帧第 0–31 行失配时仍被拒绝")
     }
 
     // 11) 动态内容区域（视频/GIF）：滚动页面中嵌入一块每帧完全重新随机化的区域。
@@ -1178,7 +1225,8 @@ do {
     // 逐像素不一致。引擎应识别持续动态区域并在重叠校验时跳过这些样本；
     // 冷启动允许至多一次校验失败（检测器需要首批观测）。
     print("--- 动态内容区域 ---")
-    let videoTop = 150, videoHeight = 300
+    let videoTop = 150
+    let videoHeight = 300
     let videoBottom = videoTop + videoHeight
     let dynOffsets = [0, 150, 300, 450, 600]
     func dynamicFrame(_ offset: Int, seed: Int) -> CGImage {
@@ -1202,21 +1250,31 @@ do {
     for (index, offset) in dynOffsets.enumerated() {
         dynEvents.append(try dynStitcher.appendFrame(dynamicFrame(offset, seed: index + 1)))
     }
-    let dynAppended = dynEvents.filter { if case .appended = $0 { return true }; return false }.count
-    let dynVerifyFailed = dynEvents.filter { if case .verificationFailed = $0 { return true }; return false }.count
-    check(dynAppended == dynOffsets.count - 2,
-          "动态区域仅冷启动丢失一对，后续逐帧追加且位移由累计补齐",
-          "appended \(dynAppended)/\(dynOffsets.count - 1)，事件 \(dynEvents)")
-    check(dynVerifyFailed <= 1,
-          "动态区域至多触发一次冷启动校验失败",
-          "实际 \(dynVerifyFailed) 次")
+    let dynAppended = dynEvents.filter {
+        if case .appended = $0 { return true }
+        return false
+    }.count
+    let dynVerifyFailed = dynEvents.filter {
+        if case .verificationFailed = $0 { return true }
+        return false
+    }.count
+    check(
+        dynAppended == dynOffsets.count - 2,
+        "动态区域仅冷启动丢失一对，后续逐帧追加且位移由累计补齐",
+        "appended \(dynAppended)/\(dynOffsets.count - 1)，事件 \(dynEvents)")
+    check(
+        dynVerifyFailed <= 1,
+        "动态区域至多触发一次冷启动校验失败",
+        "实际 \(dynVerifyFailed) 次")
     if let dynImage = dynStitcher.stitchedImage() {
         let expectedDynHeight = frameHeight + dynOffsets.last!
-        check(dynImage.height == expectedDynHeight,
-              "动态区域场景长图高度 \(dynImage.height) = \(expectedDynHeight)")
+        check(
+            dynImage.height == expectedDynHeight,
+            "动态区域场景长图高度 \(dynImage.height) = \(expectedDynHeight)")
         let dynRows = topDownRows(dynImage)
         func dynRow(_ data: [UInt8], _ y: Int) -> [UInt8] { Array(data[(y * bpr)..<((y + 1) * bpr)]) }
-        var dynMismatched = 0, dynSampled = 0
+        var dynMismatched = 0
+        var dynSampled = 0
         var y = 11
         while y < expectedDynHeight - 11 {
             let inVideo = y >= videoTop && y < videoBottom
@@ -1229,8 +1287,9 @@ do {
             }
             y += 89
         }
-        check(dynSampled > 0 && dynMismatched == 0,
-              "动态区域外静态内容采样 \(dynSampled) 行，不一致 \(dynMismatched) 行")
+        check(
+            dynSampled > 0 && dynMismatched == 0,
+            "动态区域外静态内容采样 \(dynSampled) 行，不一致 \(dynMismatched) 行")
     } else {
         check(false, "动态区域场景未产出图像")
     }
@@ -1253,24 +1312,29 @@ do {
     }
     // 检测器单元级：持续动态观测推高冻结占比，静止观测立即解冻
     var probeTracker = DynamicRegionTracker(width: width, height: frameHeight)
-    let noise1 = fullNoiseFrame(1), noise2 = fullNoiseFrame(2), noise3 = fullNoiseFrame(3)
+    let noise1 = fullNoiseFrame(1)
+    let noise2 = fullNoiseFrame(2)
+    let noise3 = fullNoiseFrame(3)
     probeTracker.recordAlignedOverlap(previous: noise1, current: noise2, dy: 100)
     let firstPassFraction = probeTracker.frozenFraction
     probeTracker.recordAlignedOverlap(previous: noise1, current: noise3, dy: 100)
-    check(firstPassFraction < probeTracker.frozenFraction,
-          "持续动态观测推高冻结占比",
-          "首次 \(String(format: "%.2f", firstPassFraction)) → 再次 \(String(format: "%.2f", probeTracker.frozenFraction))")
-    check(!TranslationMeasurer.verifyOverlap(
-        previous: noise1, current: noise3, dy: 100, tolerance: 255, excluding: probeTracker
-    ), "全帧动态冻结全部采样后缺少稳定证据，重叠校验拒绝")
+    check(
+        firstPassFraction < probeTracker.frozenFraction,
+        "持续动态观测推高冻结占比",
+        "首次 \(String(format: "%.2f", firstPassFraction)) → 再次 \(String(format: "%.2f", probeTracker.frozenFraction))")
+    check(
+        !TranslationMeasurer.verifyOverlap(
+            previous: noise1, current: noise3, dy: 100, tolerance: 255, excluding: probeTracker
+        ), "全帧动态冻结全部采样后缺少稳定证据，重叠校验拒绝")
     // 「静止」观测必须用对齐后内容一致的真实图像对：同一张噪声图按 dy 错位
     // 比较的两段仍是噪声对噪声，不等于静止。
     let staticA = cropFrame(tall, offsetY: 0, height: frameHeight)
     let staticB = cropFrame(tall, offsetY: 100, height: frameHeight)
     probeTracker.recordAlignedOverlap(previous: staticA, current: staticB, dy: 100)
-    check(probeTracker.frozenFraction == 0,
-          "静止观测立即解冻",
-          "实际 \(String(format: "%.2f", probeTracker.frozenFraction))")
+    check(
+        probeTracker.frozenFraction == 0,
+        "静止观测立即解冻",
+        "实际 \(String(format: "%.2f", probeTracker.frozenFraction))")
     // 引擎级：连续全帧动态不得追加出错误长图
     let noiseStitcher = VisionStitcher()
     var noiseEvents = [StitchEvent]()
@@ -1280,13 +1344,18 @@ do {
         noiseEvents.append(event)
         noiseQuality.record(event)
     }
-    let noiseAppended = noiseEvents.filter { if case .appended = $0 { return true }; return false }.count
-    check(noiseAppended == 0 && noiseStitcher.usedHeight == frameHeight,
-          "全帧动态不产出错误追加",
-          "appended \(noiseAppended)，usedHeight \(noiseStitcher.usedHeight)，事件 \(noiseEvents)")
-    check(noiseQuality.warning == .unstableContent,
-          "全帧动态连续拒绝后触发质量告警",
-          "事件 \(noiseEvents)")
+    let noiseAppended = noiseEvents.filter {
+        if case .appended = $0 { return true }
+        return false
+    }.count
+    check(
+        noiseAppended == 0 && noiseStitcher.usedHeight == frameHeight,
+        "全帧动态不产出错误追加",
+        "appended \(noiseAppended)，usedHeight \(noiseStitcher.usedHeight)，事件 \(noiseEvents)")
+    check(
+        noiseQuality.warning == .unstableContent,
+        "全帧动态连续拒绝后触发质量告警",
+        "事件 \(noiseEvents)")
 
     // 13) 重采样流（iPhone 镜像模型）：内容每帧经缩放插值重建并叠加压缩噪声，
     // 逐像素校验必然失败，但 Vision 配准依然可靠（真机：dy=18、confidence 1.0、
@@ -1295,9 +1364,10 @@ do {
     print("--- 重采样流（镜像窗口模型） ---")
     let stationaryFrame = cropFrame(tall, offsetY: 0, height: frameHeight)
     let falseShift = ShiftMeasurement(dy: 18, dx: 0, confidence: 1)
-    check(!VisionStitcher().isResampledStream(
-        previous: stationaryFrame, current: stationaryFrame, dy: 18, m: falseShift
-    ), "T09 重采样流拒绝对齐误差高于静止基线的伪位移")
+    check(
+        !VisionStitcher().isResampledStream(
+            previous: stationaryFrame, current: stationaryFrame, dy: 18, m: falseShift
+        ), "T09 重采样流拒绝对齐误差高于静止基线的伪位移")
     let shorterFrame = cropFrame(tall, offsetY: 0, height: frameHeight - 20)
     let commonRows = TranslationMeasurer.alignedErrorStats(
         previous: stationaryFrame, current: shorterFrame, dy: 0
@@ -1307,12 +1377,14 @@ do {
     let periodProbe = TranslationMeasurer.periodLockProbe(
         previous: stationaryFrame, current: scrolledTwenty, dy: 236
     )
-    check(periodProbe?.bestDY == 20 && periodProbe?.bestError == 0,
-          "T09 周期锁定探针逐像素检查小位移（含偶数行）")
+    check(
+        periodProbe?.bestDY == 20 && periodProbe?.bestError == 0,
+        "T09 周期锁定探针逐像素检查小位移（含偶数行）")
     func resampledFrame(_ offset: Int, seed: Int) -> CGImage {
         let src = cropFrame(tall, offsetY: offset, height: frameHeight)
         // 非整数倍缩放 + 回缩，模拟镜像流的插值重采样
-        let smallW = 167, smallH = 367
+        let smallW = 167
+        let smallH = 367
         let small = CGContext(
             data: nil, width: smallW, height: smallH, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
@@ -1344,14 +1416,19 @@ do {
     for (index, offset) in resampleOffsets.enumerated() {
         resampleEvents.append(try resampleStitcher.appendFrame(resampledFrame(offset, seed: index + 1)))
     }
-    let resampleAppended = resampleEvents.filter { if case .appended = $0 { return true }; return false }.count
-    check(resampleAppended == resampleOffsets.count - 1,
-          "重采样流不阻断逐帧追加",
-          "appended \(resampleAppended)/\(resampleOffsets.count - 1)，事件 \(resampleEvents)")
+    let resampleAppended = resampleEvents.filter {
+        if case .appended = $0 { return true }
+        return false
+    }.count
+    check(
+        resampleAppended == resampleOffsets.count - 1,
+        "重采样流不阻断逐帧追加",
+        "appended \(resampleAppended)/\(resampleOffsets.count - 1)，事件 \(resampleEvents)")
     if let resampleImage = resampleStitcher.stitchedImage() {
         let expectedResampleHeight = frameHeight + resampleOffsets.last!
-        check(resampleImage.height == expectedResampleHeight,
-              "重采样流长图高度 \(resampleImage.height) = \(expectedResampleHeight)")
+        check(
+            resampleImage.height == expectedResampleHeight,
+            "重采样流长图高度 \(resampleImage.height) = \(expectedResampleHeight)")
     } else {
         check(false, "重采样流场景未产出图像")
     }
@@ -1361,9 +1438,10 @@ do {
     let resamplePairA = resampledFrame(resampleOffsets[1], seed: 101)
     let resamplePairB = resampledFrame(resampleOffsets[2], seed: 102)
     let resampleCorrectDY = resampleOffsets[2] - resampleOffsets[1]
-    check(!TranslationMeasurer.verifyOverlap(
-        previous: resamplePairA, current: resamplePairB, dy: resampleCorrectDY + 40
-    ), "重采样序列的错位 dy 仍被像素校验拒绝")
+    check(
+        !TranslationMeasurer.verifyOverlap(
+            previous: resamplePairA, current: resamplePairB, dy: resampleCorrectDY + 40
+        ), "重采样序列的错位 dy 仍被像素校验拒绝")
 
     // 14) 周期锁定（真机 083213 根因）：页面内容以 ~450px 周期自相似（门店卡片
     // 列表）时，Vision 可能越过真实小位移锁到周期倍数（真机：真实 dy≈14~17 报
@@ -1376,7 +1454,8 @@ do {
     print("--- 周期锁定（自相似页面，083213 模型） ---")
     // 与 13) 相同的重采样模型（非整数倍缩放 + 每帧 ±40 噪声），但作用于任意源图
     func resampleContent(_ src: CGImage, seed: Int) -> CGImage {
-        let smallW = 167, smallH = 367
+        let smallW = 167
+        let smallH = 367
         let small = CGContext(
             data: nil, width: smallW, height: smallH, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
@@ -1529,15 +1608,18 @@ do {
     if let control = noSafety.stitchedImage(), let recovered = withSafety.stitchedImage() {
         let controlPixels = topDownRows(control)
         let recoveredPixels = topDownRows(recovered)
-        check(control.width == width && control.height == lastOffset + tailContentHeight
-              && controlPixels == Array(tallRows.prefix(control.height * bpr)),
-              "T05 无安全区对照逐像素匹配源图", "实际高度 \(control.height)")
-        check(recovered.width == width && recovered.height == provenEnd
-              && recoveredPixels == Array(controlPixels.prefix(provenEnd * bpr)),
-              "T05 停止后逐像素补回两帧共享的 57 行", "成品 \(recovered.height)，期望 \(provenEnd)")
-        check(withSafety.stitchedImage().map(topDownRows) == recoveredPixels
-              && withSafety.usedHeight == verifiedEnd,
-              "T05 重复生成保持结果像素和采集画布高度")
+        check(
+            control.width == width && control.height == lastOffset + tailContentHeight
+                && controlPixels == Array(tallRows.prefix(control.height * bpr)),
+            "T05 无安全区对照逐像素匹配源图", "实际高度 \(control.height)")
+        check(
+            recovered.width == width && recovered.height == provenEnd
+                && recoveredPixels == Array(controlPixels.prefix(provenEnd * bpr)),
+            "T05 停止后逐像素补回两帧共享的 57 行", "成品 \(recovered.height)，期望 \(provenEnd)")
+        check(
+            withSafety.stitchedImage().map(topDownRows) == recoveredPixels
+                && withSafety.usedHeight == verifiedEnd,
+            "T05 重复生成保持结果像素和采集画布高度")
     } else {
         check(false, "T05 72 px 安全区与无安全区均能生成成品")
     }
@@ -1558,10 +1640,12 @@ do {
             pixels[$0..<($0 + 4)].elementsEqual(tailOverlayColor)
         }
         let overlayStart = lastOffset + tailOverlayY
-        check(overlayCount == 0, "T05 成品排除旧 16 px 抽样带外的浮层",
-              "实际含 \(overlayCount) 个浮层像素")
-        check(image.height == overlayStart && pixels == Array(tallRows.prefix(overlayStart * bpr)),
-              "T05 浮层之前的连续正文逐像素一致", "成品 \(image.height)，期望 \(overlayStart)")
+        check(
+            overlayCount == 0, "T05 成品排除旧 16 px 抽样带外的浮层",
+            "实际含 \(overlayCount) 个浮层像素")
+        check(
+            image.height == overlayStart && pixels == Array(tallRows.prefix(overlayStart * bpr)),
+            "T05 浮层之前的连续正文逐像素一致", "成品 \(image.height)，期望 \(overlayStart)")
     } else {
         check(false, "T05 有浮层时仍能生成已验证成品")
     }
@@ -1581,8 +1665,9 @@ do {
     let persistentOverlay = appStitcher(safety: tailSafety)
     for offset in tailOffsets {
         var pixels = topDownRows(tailFrame(offset))
-        pixels.replaceSubrange(0..<tailContentHeight * bpr,
-                               with: persistentSource[offset * bpr..<(offset + tailContentHeight) * bpr])
+        pixels.replaceSubrange(
+            0..<tailContentHeight * bpr,
+            with: persistentSource[offset * bpr..<(offset + tailContentHeight) * bpr])
         for y in tailOverlayY..<(tailOverlayY + 30) {
             for x in persistentX {
                 let pixel = y * bpr + x * 4
@@ -1592,11 +1677,12 @@ do {
         _ = try persistentOverlay.appendFrame(imageFromBytes(pixels, width: width, height: frameHeight))
     }
     if let image = persistentOverlay.stitchedImage() {
-        check(persistentOverlay.usedHeight == verifiedEnd
-              && image.height >= verifiedEnd && image.height <= lastOffset + tailOverlayY
-              && topDownRows(image) == Array(persistentSource.prefix(image.height * bpr)),
-              "T05 持续浮层与正文背景同色时仍保留未被覆盖的正文",
-              "已验证 \(persistentOverlay.usedHeight)，成品 \(image.height)")
+        check(
+            persistentOverlay.usedHeight == verifiedEnd
+                && image.height >= verifiedEnd && image.height <= lastOffset + tailOverlayY
+                && topDownRows(image) == Array(persistentSource.prefix(image.height * bpr)),
+            "T05 持续浮层与正文背景同色时仍保留未被覆盖的正文",
+            "已验证 \(persistentOverlay.usedHeight)，成品 \(image.height)")
     } else {
         check(false, "T05 持续浮层场景保留已验证成品")
     }
@@ -1605,29 +1691,39 @@ do {
     // 底部 40px 固定栏。低纹理导致 measureStaticBottom 可能高估边距、
     // Vision 配准可能低置信度。验证：能正常拼接、高度合理、底栏不重复。
     print("--- 极端低纹理场景 ---")
-    let lowTexWidth = 200, lowTexFrameH = 400, lowTexBpr = lowTexWidth * 4
+    let lowTexWidth = 200
+    let lowTexFrameH = 400
+    let lowTexBpr = lowTexWidth * 4
     func lowTextureFrame(_ offset: Int) -> CGImage {
-        var bytes = [UInt8](repeating: 255, count: lowTexBpr * lowTexFrameH) // 全白
-        let contentTop = 50, contentH = 300
+        var bytes = [UInt8](repeating: 255, count: lowTexBpr * lowTexFrameH)  // 全白
+        let contentTop = 50
+        let contentH = 300
         for y in max(0, contentTop - offset)..<min(contentH - offset, lowTexFrameH) {
             let absY = y + offset
             if (absY % 30) < 4 {
                 for x in 20..<(lowTexWidth - 20) {
                     let i = y * lowTexBpr + x * 4
-                    bytes[i] = 100; bytes[i+1] = 100; bytes[i+2] = 100; bytes[i+3] = 255
+                    bytes[i] = 100
+                    bytes[i + 1] = 100
+                    bytes[i + 2] = 100
+                    bytes[i + 3] = 255
                 }
             }
         }
         for y in (lowTexFrameH - 40)..<lowTexFrameH {
             for x in 0..<lowTexWidth {
                 let i = y * lowTexBpr + x * 4
-                bytes[i] = 180; bytes[i+1] = 180; bytes[i+2] = 180; bytes[i+3] = 255
+                bytes[i] = 180
+                bytes[i + 1] = 180
+                bytes[i + 2] = 180
+                bytes[i + 3] = 255
             }
         }
         let cs = CGColorSpaceCreateDeviceRGB()
-        let ctx = CGContext(data: &bytes, width: lowTexWidth, height: lowTexFrameH,
-                            bitsPerComponent: 8, bytesPerRow: lowTexBpr, space: cs,
-                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let ctx = CGContext(
+            data: &bytes, width: lowTexWidth, height: lowTexFrameH,
+            bitsPerComponent: 8, bytesPerRow: lowTexBpr, space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         return ctx.makeImage()!
     }
     let lowTexStitcher = VisionStitcher()
@@ -1656,12 +1752,18 @@ do {
         )
         // 底栏不重复
         let ltPixels = topDownRows(lowTexImage)
-        var ltBarRuns = 0, ltInBar = false
+        var ltBarRuns = 0
+        var ltInBar = false
         for y in 0..<lowTexImage.height {
             let off = y * lowTexImage.width * 4
-            let r = ltPixels[off], g = ltPixels[off+1], b = ltPixels[off+2]
+            let r = ltPixels[off]
+            let g = ltPixels[off + 1]
+            let b = ltPixels[off + 2]
             let isBar = (r == 180 && g == 180 && b == 180)
-            if isBar && !ltInBar { ltBarRuns += 1; ltInBar = true }
+            if isBar && !ltInBar {
+                ltBarRuns += 1
+                ltInBar = true
+            }
             if !isBar { ltInBar = false }
         }
         check(
@@ -1679,7 +1781,9 @@ do {
     // 17) 固定栏手动指定（V1-T06）：含固定侧栏的合成序列，
     // 用户指定 left inset = 侧栏宽度，验证侧栏不重复、内容完整。
     print("--- 固定栏手动指定 ---")
-    let manualFrameW = 300, manualFrameH = 500, manualSideW = 80
+    let manualFrameW = 300
+    let manualFrameH = 500
+    let manualSideW = 80
     let manualContentW = manualFrameW - manualSideW
     func manualSidebarFrame(_ offset: Int) -> CGImage {
         var bytes = [UInt8]()
@@ -1729,7 +1833,7 @@ do {
         let mPixels = topDownRows(manualImage)
         var sideBarPixels = 0
         for i in stride(from: 0, to: mPixels.count, by: 4) {
-            if mPixels[i] == 80 && mPixels[i+1] == 80 && mPixels[i+2] == 80 {
+            if mPixels[i] == 80 && mPixels[i + 1] == 80 && mPixels[i + 2] == 80 {
                 sideBarPixels += 1
             }
         }
@@ -1745,7 +1849,9 @@ do {
     // 18) 固定栏手动指定顶栏（V1-T06 重做）：含固定顶栏的合成序列，
     // 用户指定 top inset，验证顶栏被裁掉且不干扰配准。
     print("--- 固定栏手动指定顶栏 ---")
-    let topBarFrameW = 300, topBarFrameH = 500, topBarH = 60
+    let topBarFrameW = 300
+    let topBarFrameH = 500
+    let topBarH = 60
     func topBarFrame(_ offset: Int) -> CGImage {
         var bytes = [UInt8]()
         bytes.reserveCapacity(topBarFrameW * 4 * topBarFrameH)
@@ -1753,7 +1859,7 @@ do {
             // 行级伪随机指纹：每行颜色由绝对行号哈希决定，无周期性，
             // 避免周期内容让 Vision 配准产生混叠（负周期倍数误判为反向滚动）
             let absY = y + offset
-            let h = (absY &* 2654435761) & 0xFFFFFF
+            let h = (absY &* 2_654_435_761) & 0xFFFFFF
             let r = UInt8(h & 0xFF)
             let g = UInt8((h >> 8) & 0xFF)
             let b = UInt8((h >> 16) & 0xFF)
@@ -1810,14 +1916,20 @@ do {
     // 19) includeFixedRegions 开关（V1-T06 重做）：四边固定栏场景。
     // 包含时固定区域各只拼首帧一次；不包含时输出纯活动区域。
     print("--- includeFixedRegions 开关 ---")
-    let fxW = 320, fxH = 500, fxTop = 50, fxBottom = 40, fxLeft = 60
+    let fxW = 320
+    let fxH = 500
+    let fxTop = 50
+    let fxBottom = 40
+    let fxLeft = 60
     func fixedFrame(_ offset: Int) -> CGImage {
         var bytes = [UInt8]()
         bytes.reserveCapacity(fxW * 4 * fxH)
         for y in 0..<fxH {
             let absY = y + offset
-            let h = (absY &* 2654435761) & 0xFFFFFF
-            let cr = UInt8(h & 0xFF), cg = UInt8((h >> 8) & 0xFF), cb = UInt8((h >> 16) & 0xFF)
+            let h = (absY &* 2_654_435_761) & 0xFFFFFF
+            let cr = UInt8(h & 0xFF)
+            let cg = UInt8((h >> 8) & 0xFF)
+            let cb = UInt8((h >> 16) & 0xFF)
             for x in 0..<fxW {
                 if y < fxTop {
                     bytes.append(contentsOf: [60, 60, 140, 255])
@@ -1859,10 +1971,13 @@ do {
         let px = topDownRows(excImg)
         var barPx = 0
         for i in stride(from: 0, to: px.count, by: 4) {
-            let r = px[i], g = px[i + 1], b = px[i + 2]
+            let r = px[i]
+            let g = px[i + 1]
+            let b = px[i + 2]
             if (r == 60 && g == 60 && b == 140)
                 || (r == 140 && g == 60 && b == 60)
-                || (r == 80 && g == 80 && b == 80) {
+                || (r == 80 && g == 80 && b == 80)
+            {
                 barPx += 1
             }
         }
@@ -1881,7 +1996,8 @@ do {
             "包含时高度 = 活动区 + 顶栏 + 底栏",
             "height=\(incImg.height), expected=\(excImg.height + fxTop + fxBottom)"
         )
-        var topRows = 0, bottomRows = 0
+        var topRows = 0
+        var bottomRows = 0
         for y in 0..<incImg.height {
             let c = columnColor(incImg, x: fxLeft + 30, y: y)
             if c == (60, 60, 140) { topRows += 1 }
@@ -1955,19 +2071,23 @@ do {
         check(stitcher.usedHeight == height && stitcher.segmentCount == count, "T02 \(scope)扩容失败保留高度和段数")
         let existing = stitcher.stitchedImage()
         let existingPreview = stitcher.previewImage()
-        check(verifiedPixels != nil && existing?.height == height
-              && existing.flatMap(TranslationMeasurer.tightPixels) == verifiedPixels,
-              "T02 \(scope)扩容失败保留旧长图像素")
-        check(previewPixels != nil && existingPreview?.height == preview.height
-              && existingPreview.flatMap(TranslationMeasurer.tightPixels) == previewPixels,
-              "T02 \(scope)扩容失败保留旧预览像素")
+        check(
+            verifiedPixels != nil && existing?.height == height
+                && existing.flatMap(TranslationMeasurer.tightPixels) == verifiedPixels,
+            "T02 \(scope)扩容失败保留旧长图像素")
+        check(
+            previewPixels != nil && existingPreview?.height == preview.height
+                && existingPreview.flatMap(TranslationMeasurer.tightPixels) == previewPixels,
+            "T02 \(scope)扩容失败保留旧预览像素")
 
         let retry = try stitcher.appendFrame(growthFrame(3630))
         if case .appended(newPixels: 330, confidence: _) = retry {
             let expected = cropFrame(tall, offsetY: 0, height: 4230)
-            check(stitcher.usedHeight == expected.height && stitcher.segmentCount == count + 1
-                  && stitcher.stitchedImage().flatMap(TranslationMeasurer.tightPixels) == TranslationMeasurer.tightPixels(expected),
-                  "T02 \(scope)扩容重试从旧基准追加 330px，接缝及长图像素与源图一致")
+            check(
+                stitcher.usedHeight == expected.height && stitcher.segmentCount == count + 1
+                    && stitcher.stitchedImage().flatMap(TranslationMeasurer.tightPixels)
+                        == TranslationMeasurer.tightPixels(expected),
+                "T02 \(scope)扩容重试从旧基准追加 330px，接缝及长图像素与源图一致")
         } else {
             check(false, "T02 \(scope)扩容重试从旧基准追加 330px", "\(retry)")
         }
@@ -1997,12 +2117,14 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
         )
         .filter { $0.lastPathComponent.hasPrefix("frame-") && $0.pathExtension == "png" }
         .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        let replayStart = Int(
-            ProcessInfo.processInfo.environment["STITCH_REPLAY_START"] ?? ""
-        ) ?? 0
-        let replayLimit = Int(
-            ProcessInfo.processInfo.environment["STITCH_REPLAY_LIMIT"] ?? ""
-        ) ?? allFrameURLs.count
+        let replayStart =
+            Int(
+                ProcessInfo.processInfo.environment["STITCH_REPLAY_START"] ?? ""
+            ) ?? 0
+        let replayLimit =
+            Int(
+                ProcessInfo.processInfo.environment["STITCH_REPLAY_LIMIT"] ?? ""
+            ) ?? allFrameURLs.count
         let frameURLs = Array(allFrameURLs.dropFirst(replayStart).prefix(replayLimit))
 
         let replay = VisionStitcher()
@@ -2015,7 +2137,8 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
         var interestingEvents = [String]()
         for url in frameURLs {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             sourceWidth = sourceWidth ?? image.width
@@ -2032,16 +2155,19 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
         guard let output = replay.stitchedImage(), let sourceWidth, let sourceHeight else {
             throw StitchError.registrationFailed
         }
-        let outputURL = URL(fileURLWithPath:
-            ProcessInfo.processInfo.environment["STITCH_REPLAY_OUTPUT"]
+        let outputURL = URL(
+            fileURLWithPath:
+                ProcessInfo.processInfo.environment["STITCH_REPLAY_OUTPUT"]
                 ?? "/tmp/ScreenShot-Replay.png"
         )
-        guard let destination = CGImageDestinationCreateWithURL(
-            outputURL as CFURL,
-            "public.png" as CFString,
-            1,
-            nil
-        ) else {
+        guard
+            let destination = CGImageDestinationCreateWithURL(
+                outputURL as CFURL,
+                "public.png" as CFString,
+                1,
+                nil
+            )
+        else {
             throw CocoaError(.fileWriteUnknown)
         }
         CGImageDestinationAddImage(destination, output, nil)
@@ -2050,8 +2176,9 @@ if let replayPath = ProcessInfo.processInfo.environment["STITCH_REPLAY_DIR"] {
         }
         check(frameURLs.count > 1, "重放读取 \(frameURLs.count) 帧")
         print("重放关键事件：\(interestingEvents)")
-        check(output.width == sourceWidth,
-              "真机完整窗口宽度已保留：\(output.width)px = \(sourceWidth)px")
+        check(
+            output.width == sourceWidth,
+            "真机完整窗口宽度已保留：\(output.width)px = \(sourceWidth)px")
         check(
             output.height > sourceHeight,
             "真机重放产出长图：\(output.width)×\(output.height)px > 首屏 \(sourceHeight)px"

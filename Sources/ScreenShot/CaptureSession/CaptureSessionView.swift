@@ -39,9 +39,11 @@ struct CaptureSessionView: View {
     private var captureContent: some View {
         VStack(spacing: 12) {
             HStack {
-                Label("\(session.appName) — \(session.windowTitle.isEmpty ? "（无标题）" : session.windowTitle)",
-                      systemImage: "macwindow")
-                    .lineLimit(1)
+                Label(
+                    "\(session.appName) — \(session.windowTitle.isEmpty ? "（无标题）" : session.windowTitle)",
+                    systemImage: "macwindow"
+                )
+                .lineLimit(1)
                 Spacer()
                 Text(session.engineName)
                     .foregroundStyle(.tint)
@@ -57,15 +59,15 @@ struct CaptureSessionView: View {
                         : "\(warning.message) 当前结果可能不完整，建议重新截取。",
                     systemImage: "exclamationmark.triangle.fill"
                 )
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .lineLimit(3)
-                    .padding(10)
-                    .glassEffect(
-                        .regular.tint(.orange.opacity(0.12)),
-                        in: .rect(cornerRadius: 12)
-                    )
+                .font(.callout)
+                .foregroundStyle(.orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(3)
+                .padding(10)
+                .glassEffect(
+                    .regular.tint(.orange.opacity(0.12)),
+                    in: .rect(cornerRadius: 12)
+                )
             }
 
             ZStack {
@@ -97,9 +99,9 @@ struct CaptureSessionView: View {
                             ? "xmark.circle.fill"
                             : "checkmark.circle.fill"
                     )
-                        .foregroundStyle(session.exportFeedbackIsFailure ? .orange : .secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    .foregroundStyle(session.exportFeedbackIsFailure ? .orange : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 }
                 Spacer()
                 // 设置阶段的"返回"在 InsetSetupView 按钮行内（跳过设置左侧）
@@ -131,10 +133,10 @@ struct CaptureSessionView: View {
                             Text("保存 PNG…")
                         }
                     }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.large)
-                        .disabled(session.isSaving)
-                        .help("选择位置保存最终长图")
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .disabled(session.isSaving)
+                    .help("选择位置保存最终长图")
                 }
             }
         }
@@ -199,4 +201,3 @@ struct CaptureSessionView: View {
         .monospacedDigit()
     }
 }
-

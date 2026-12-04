@@ -71,24 +71,29 @@ public enum TranslationMeasurer {
         preservesSourceRows: Bool
     ) throws -> ShiftMeasurement {
         guard previous.width == current.width,
-              previous.height == current.height,
-              staticTolerance >= 0,
-              maximumProbeWidth > 0 else {
+            previous.height == current.height,
+            staticTolerance >= 0,
+            maximumProbeWidth > 0
+        else {
             throw StitchError.registrationFailed
         }
         let probeWidth = min(previous.width, maximumProbeWidth)
         // 精测保留源行，避免纵向缩放量化误差累积到接缝。
-        let probeHeight = preservesSourceRows ? previous.height : max(
-            1,
-            Int(
-                (Double(previous.height) * Double(probeWidth) / Double(previous.width))
-                    .rounded()
+        let probeHeight =
+            preservesSourceRows
+            ? previous.height
+            : max(
+                1,
+                Int(
+                    (Double(previous.height) * Double(probeWidth) / Double(previous.width))
+                        .rounded()
+                )
             )
-        )
         guard let probePrevious = resized(previous, width: probeWidth, height: probeHeight),
-              let probeCurrent = resized(current, width: probeWidth, height: probeHeight),
-              let previousData = tightPixels(probePrevious),
-              let currentData = tightPixels(probeCurrent) else {
+            let probeCurrent = resized(current, width: probeWidth, height: probeHeight),
+            let previousData = tightPixels(probePrevious),
+            let currentData = tightPixels(probeCurrent)
+        else {
             throw StitchError.registrationFailed
         }
 
@@ -130,16 +135,18 @@ public enum TranslationMeasurer {
         guard maxX >= minX, maxY >= minY else {
             throw StitchError.registrationFailed
         }
-        guard let previousImage = image(
-            fromTightPixels: maskedPrevious,
-            width: probeWidth,
-            height: probeHeight
-        ),
-        let currentImage = image(
-            fromTightPixels: maskedCurrent,
-            width: probeWidth,
-            height: probeHeight
-        ) else {
+        guard
+            let previousImage = image(
+                fromTightPixels: maskedPrevious,
+                width: probeWidth,
+                height: probeHeight
+            ),
+            let currentImage = image(
+                fromTightPixels: maskedCurrent,
+                width: probeWidth,
+                height: probeHeight
+            )
+        else {
             throw StitchError.registrationFailed
         }
         let motionRect = CGRect(
@@ -149,9 +156,10 @@ public enum TranslationMeasurer {
             height: maxY - minY + 1
         )
         guard motionRect.width >= 8,
-              motionRect.height >= 8,
-              let croppedPrevious = previousImage.cropping(to: motionRect),
-              let croppedCurrent = currentImage.cropping(to: motionRect) else {
+            motionRect.height >= 8,
+            let croppedPrevious = previousImage.cropping(to: motionRect),
+            let croppedCurrent = currentImage.cropping(to: motionRect)
+        else {
             throw StitchError.registrationFailed
         }
         let measurement = try measure(previous: croppedPrevious, current: croppedCurrent)
@@ -180,17 +188,20 @@ public enum TranslationMeasurer {
         excluding currentTracker: DynamicRegionTracker? = nil
     ) -> Bool {
         guard dy > 0, dy < previous.height, dy < current.height,
-              previous.width == current.width else { return false }
+            previous.width == current.width
+        else { return false }
         let width = previous.width
         let sampleHeight = min(dy, previous.height - dy, current.height - dy)
         guard sampleHeight > 0,
-              let prevStrip = previous.cropping(to: CGRect(x: 0, y: dy, width: width, height: sampleHeight)),
-              let currStrip = current.cropping(to: CGRect(x: 0, y: 0, width: width, height: sampleHeight)),
-              let prevData = tightPixels(prevStrip),
-              let currData = tightPixels(currStrip) else { return false }
+            let prevStrip = previous.cropping(to: CGRect(x: 0, y: dy, width: width, height: sampleHeight)),
+            let currStrip = current.cropping(to: CGRect(x: 0, y: 0, width: width, height: sampleHeight)),
+            let prevData = tightPixels(prevStrip),
+            let currData = tightPixels(currStrip)
+        else { return false }
 
         let bpr = width * 4
-        let xStart = width / 10, xEnd = width * 9 / 10
+        let xStart = width / 10
+        let xEnd = width * 9 / 10
         guard xEnd > xStart else { return false }
 
         var total = 0.0
@@ -203,7 +214,7 @@ public enum TranslationMeasurer {
                     continue
                 }
                 let i = rowOffset + x * 4
-                for ch in 0..<3 { // 忽略 alpha
+                for ch in 0..<3 {  // 忽略 alpha
                     total += abs(Double(prevData[i + ch]) - Double(currData[i + ch]))
                     count += 1
                 }
@@ -231,17 +242,20 @@ public enum TranslationMeasurer {
         regions: Int = 3
     ) -> AlignedErrorStats? {
         guard dy >= 0, dy < previous.height, dy < current.height,
-              previous.width == current.width, regions > 0 else { return nil }
+            previous.width == current.width, regions > 0
+        else { return nil }
         let width = previous.width
         let sampleHeight = min(previous.height - dy, current.height)
         guard sampleHeight > 0,
-              let prevStrip = previous.cropping(to: CGRect(x: 0, y: dy, width: width, height: sampleHeight)),
-              let currStrip = current.cropping(to: CGRect(x: 0, y: 0, width: width, height: sampleHeight)),
-              let prevData = tightPixels(prevStrip),
-              let currData = tightPixels(currStrip) else { return nil }
+            let prevStrip = previous.cropping(to: CGRect(x: 0, y: dy, width: width, height: sampleHeight)),
+            let currStrip = current.cropping(to: CGRect(x: 0, y: 0, width: width, height: sampleHeight)),
+            let prevData = tightPixels(prevStrip),
+            let currData = tightPixels(currStrip)
+        else { return nil }
 
         let bpr = width * 4
-        let xStart = width / 10, xEnd = width * 9 / 10
+        let xStart = width / 10
+        let xEnd = width * 9 / 10
         guard xEnd > xStart else { return nil }
 
         let regionHeight = max(1, sampleHeight / regions)
@@ -296,13 +310,16 @@ public enum TranslationMeasurer {
         dy: Int
     ) -> PeriodLockProbe? {
         guard dy > 1, dy < previous.height, dy < current.height,
-              previous.width == current.width,
-              previous.height == current.height,
-              let prevData = tightPixels(previous),
-              let currData = tightPixels(current) else { return nil }
-        let width = previous.width, height = previous.height
+            previous.width == current.width,
+            previous.height == current.height,
+            let prevData = tightPixels(previous),
+            let currData = tightPixels(current)
+        else { return nil }
+        let width = previous.width
+        let height = previous.height
         let bpr = width * 4
-        let xStart = width / 10, xEnd = width * 9 / 10
+        let xStart = width / 10
+        let xEnd = width * 9 / 10
         guard xEnd > xStart else { return nil }
 
         // 与 alignedErrorStats 同口径的全重叠平均绝对误差（不分段）
@@ -367,7 +384,9 @@ public enum TranslationMeasurer {
     /// 注意：返回值恒 ≥ 真实边距——边距上方的均匀内容行（白色段落间距等）若在两帧
     /// 同坐标上恰好相近，也会被计入（真机实测单对值 8~53 波动）。调用方若用于接缝
     /// 定位，须自行做跨对稳定化（VisionStitcher 取历史最小值）；maxHeight 封顶防极端。
-    public static func measureStaticBottom(previous: CGImage, current: CGImage, maxHeight: Int, tolerance: Double = 8) -> Int {
+    public static func measureStaticBottom(previous: CGImage, current: CGImage, maxHeight: Int, tolerance: Double = 8)
+        -> Int
+    {
         measuredStaticBottom(previous: previous, current: current, maxHeight: maxHeight, tolerance: tolerance) ?? 0
     }
 
@@ -375,9 +394,11 @@ public enum TranslationMeasurer {
         previous: CGImage, current: CGImage, maxHeight: Int, tolerance: Double
     ) -> Int? {
         guard previous.width == current.width, previous.height == current.height,
-              let prevData = tightPixels(previous),
-              let currData = tightPixels(current) else { return nil }
-        let width = previous.width, height = previous.height
+            let prevData = tightPixels(previous),
+            let currData = tightPixels(current)
+        else { return nil }
+        let width = previous.width
+        let height = previous.height
         let bpr = width * 4
         var margin = 0
         for row in stride(from: height - 1, to: height - 1 - min(maxHeight, height), by: -1) {
@@ -407,10 +428,12 @@ public enum TranslationMeasurer {
         motionAdvantage: Double = 1
     ) -> (left: Int, right: Int) {
         guard dy > 0, dy < previous.height,
-              previous.width == current.width, previous.height == current.height,
-              let prevData = tightPixels(previous),
-              let currData = tightPixels(current) else { return (0, 0) }
-        let width = previous.width, height = previous.height
+            previous.width == current.width, previous.height == current.height,
+            let prevData = tightPixels(previous),
+            let currData = tightPixels(current)
+        else { return (0, 0) }
+        let width = previous.width
+        let height = previous.height
         let bpr = width * 4
         func columnStatic(_ x: Int) -> Bool {
             var staticError = 0.0
@@ -448,9 +471,10 @@ public enum TranslationMeasurer {
         minimumMovingFraction: Double = 0.01
     ) -> (left: Int, right: Int) {
         guard previous.width == current.width,
-              previous.height == current.height,
-              let previousData = tightPixels(previous),
-              let currentData = tightPixels(current) else { return (0, 0) }
+            previous.height == current.height,
+            let previousData = tightPixels(previous),
+            let currentData = tightPixels(current)
+        else { return (0, 0) }
         let width = previous.width
         let height = previous.height
         let bytesPerRow = width * 4
@@ -490,15 +514,16 @@ public enum TranslationMeasurer {
         var data = Data(count: bpr * image.height)
         let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
             guard let baseAddress = buffer.baseAddress,
-                  let context = CGContext(
-                      data: baseAddress,
-                      width: image.width,
-                      height: image.height,
-                      bitsPerComponent: 8,
-                      bytesPerRow: bpr,
-                      space: CGColorSpaceCreateDeviceRGB(),
-                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  ) else { return false }
+                let context = CGContext(
+                    data: baseAddress,
+                    width: image.width,
+                    height: image.height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: bpr,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                )
+            else { return false }
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             return true
         }
@@ -524,15 +549,17 @@ public enum TranslationMeasurer {
 
     private static func resized(_ image: CGImage, width: Int, height: Int) -> CGImage? {
         guard image.width != width || image.height != height else { return image }
-        guard let context = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
+        guard
+            let context = CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        else { return nil }
         context.interpolationQuality = .low
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
@@ -626,7 +653,10 @@ public final class VisionStitcher {
         public var left: Int = 0
         public var right: Int = 0
         public init(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0) {
-            self.top = top; self.bottom = bottom; self.left = left; self.right = right
+            self.top = top
+            self.bottom = bottom
+            self.left = left
+            self.right = right
         }
         public var hasAny: Bool { top > 0 || bottom > 0 || left > 0 || right > 0 }
     }
@@ -744,10 +774,12 @@ public final class VisionStitcher {
             return .discarded(dy: m.dy)
         }
         // 位移接近/超过帧高 = 两帧无重叠，无法可靠配准
-        guard StitchQualityRules.hasSufficientOverlap(
-            dy: m.dy,
-            frameHeight: frame.height
-        ) else {
+        guard
+            StitchQualityRules.hasSufficientOverlap(
+                dy: m.dy,
+                frameHeight: frame.height
+            )
+        else {
             return .insufficientOverlap(dy: m.dy)
         }
         guard m.confidence >= confidenceThreshold else {
@@ -787,10 +819,11 @@ public final class VisionStitcher {
             let left = max(0, detectedLeft - staticSideContentPadding)
             let right = max(0, detectedRight - staticSideContentPadding)
             guard left + right < frame.width,
-                  let fullInitialFrame,
-                  let initialFrame = cropSides(fullInitialFrame, left: left, right: right),
-                  let croppedPrevious = cropSides(previous, left: left, right: right),
-                  let croppedCurrent = cropSides(current, left: left, right: right) else {
+                let fullInitialFrame,
+                let initialFrame = cropSides(fullInitialFrame, left: left, right: right),
+                let croppedPrevious = cropSides(previous, left: left, right: right),
+                let croppedCurrent = cropSides(current, left: left, right: right)
+            else {
                 throw StitchError.registrationFailed
             }
 
@@ -809,14 +842,16 @@ public final class VisionStitcher {
                 )
                 initialBottom = effectiveBottomInset(measured: measured, frameHeight: croppedPrevious.height)
             }
-            guard let initial = initialFrame.cropping(
-                to: CGRect(
-                    x: 0,
-                    y: 0,
-                    width: initialFrame.width,
-                    height: initialFrame.height - initialBottom
+            guard
+                let initial = initialFrame.cropping(
+                    to: CGRect(
+                        x: 0,
+                        y: 0,
+                        width: initialFrame.width,
+                        height: initialFrame.height - initialBottom
+                    )
                 )
-            ) else {
+            else {
                 throw StitchError.registrationFailed
             }
 
@@ -845,10 +880,12 @@ public final class VisionStitcher {
                 }
                 return .discarded(dy: m.dy)
             }
-            guard StitchQualityRules.hasSufficientOverlap(
-                dy: m.dy,
-                frameHeight: current.height
-            ) else {
+            guard
+                StitchQualityRules.hasSufficientOverlap(
+                    dy: m.dy,
+                    frameHeight: current.height
+                )
+            else {
                 return .insufficientOverlap(dy: m.dy)
             }
             guard m.confidence >= confidenceThreshold else {
@@ -905,7 +942,8 @@ public final class VisionStitcher {
         // 普通配准仍需通过重叠校验，或满足重采样流验收条件。
         // 冻结的动态图块从校验抽样中排除，避免视频/GIF 反复触发误判丢帧。
         // 像素校验失败时，重采样流（镜像窗口等插值+压缩内容）走高置信度均匀误差通道。
-        let overlapVerified = registration.method != .full
+        let overlapVerified =
+            registration.method != .full
             || TranslationMeasurer.verifyOverlap(
                 previous: previous,
                 current: current,
@@ -967,17 +1005,19 @@ public final class VisionStitcher {
     /// 从同一源行的独立观测中补回连续正文；相同屏幕位置的静止帧无法提供该证据。
     private func recoverBottomContent(from verified: CGImage) -> (image: CGImage, tailIncomplete: Bool) {
         guard bottomSafetyInset > 0, geometryLocked,
-              (userDefinedInsets?.bottom ?? 0) == 0,
-              let current = committedFrame, let stableMargin else { return (verified, false) }
+            (userDefinedInsets?.bottom ?? 0) == 0,
+            let current = committedFrame, let stableMargin
+        else { return (verified, false) }
 
         let start = usedHeight - Int(cumulativeShift.rounded())
         let bottom = current.height - stableMargin
         guard start < bottom else { return (verified, false) }
         let incomplete = (verified, true)
         guard start >= 0, let (reference, dy) = tailReference,
-              !tailMotionColumns.isEmpty,
-              current.width == verified.width, reference.width == current.width,
-              reference.height == current.height else { return incomplete }
+            !tailMotionColumns.isEmpty,
+            current.width == verified.width, reference.width == current.width,
+            reference.height == current.height
+        else { return incomplete }
 
         // 前帧只能证明它也看到的正文。逐行比对整个活动区，遇到浮层或不确定行即停止。
         let candidateHeight = min(bottom - dy - start, bodyHeightLimit - verified.height)
@@ -985,11 +1025,13 @@ public final class VisionStitcher {
         let width = current.width
         let candidateRect = CGRect(x: 0, y: start, width: width, height: candidateHeight)
         guard let candidate = current.cropping(to: candidateRect),
-              let referenceStrip = reference.cropping(to: CGRect(
-                  x: 0, y: start, width: width, height: candidateHeight + dy
-              )),
-              let currentPixels = TranslationMeasurer.tightPixels(candidate),
-              let referencePixels = TranslationMeasurer.tightPixels(referenceStrip) else { return incomplete }
+            let referenceStrip = reference.cropping(
+                to: CGRect(
+                    x: 0, y: start, width: width, height: candidateHeight + dy
+                )),
+            let currentPixels = TranslationMeasurer.tightPixels(candidate),
+            let referencePixels = TranslationMeasurer.tightPixels(referenceStrip)
+        else { return incomplete }
 
         let bytesPerRow = width * 4
         var provenRows = 0
@@ -998,15 +1040,16 @@ public final class VisionStitcher {
             let alignedIndex = (row + dy) * bytesPerRow
             let currentRow = currentPixels[screenIndex..<(screenIndex + bytesPerRow)]
             guard currentRow == referencePixels[alignedIndex..<(alignedIndex + bytesPerRow)],
-                  hasTailMotion(
-                      currentRow: currentRow,
-                      referenceRow: referencePixels[screenIndex..<(screenIndex + bytesPerRow)]
-                  ) else { break }
+                hasTailMotion(
+                    currentRow: currentRow,
+                    referenceRow: referencePixels[screenIndex..<(screenIndex + bytesPerRow)]
+                )
+            else { break }
             provenRows += 1
         }
         guard provenRows > 0,
-              let recoveryStrip = candidate.cropping(to: CGRect(x: 0, y: 0, width: width, height: provenRows)),
-              let result = Self.makeCanvas(width: width, capacity: verified.height + provenRows, like: verified)
+            let recoveryStrip = candidate.cropping(to: CGRect(x: 0, y: 0, width: width, height: provenRows)),
+            let result = Self.makeCanvas(width: width, capacity: verified.height + provenRows, like: verified)
         else { return incomplete }
 
         result.draw(verified, in: CGRect(x: 0, y: provenRows, width: width, height: verified.height))
@@ -1082,7 +1125,8 @@ public final class VisionStitcher {
                     height: current.height - staticBottom
                 )
                 if let p = previous.cropping(to: contentRect),
-                   let c = current.cropping(to: contentRect) {
+                    let c = current.cropping(to: contentRect)
+                {
                     measurement = try TranslationMeasurer.measure(previous: p, current: c)
                 }
             }
@@ -1119,17 +1163,18 @@ public final class VisionStitcher {
         m: ShiftMeasurement
     ) -> Bool {
         guard acceptsResampledStream,
-              m.confidence >= resampledStreamMinConfidence,
-              abs(m.dx) <= max(2, Double(current.width) * 0.01),
-              let stats = TranslationMeasurer.alignedErrorStats(
-                  previous: previous, current: current, dy: dy
-              ),
-              stats.mean <= resampledStreamMaxMeanError,
-              stats.regionMax <= stats.mean * resampledStreamUniformity,
-              let stationary = TranslationMeasurer.alignedErrorStats(
-                  previous: previous, current: current, dy: 0
-              ),
-              stats.mean < stationary.mean else {
+            m.confidence >= resampledStreamMinConfidence,
+            abs(m.dx) <= max(2, Double(current.width) * 0.01),
+            let stats = TranslationMeasurer.alignedErrorStats(
+                previous: previous, current: current, dy: dy
+            ),
+            stats.mean <= resampledStreamMaxMeanError,
+            stats.regionMax <= stats.mean * resampledStreamUniformity,
+            let stationary = TranslationMeasurer.alignedErrorStats(
+                previous: previous, current: current, dy: 0
+            ),
+            stats.mean < stationary.mean
+        else {
             return false
         }
         // 周期锁定探测（083213）：上述统计放行后才触发，且仅针对离群大步长。
@@ -1147,13 +1192,16 @@ public final class VisionStitcher {
     private func isPeriodLocked(previous: CGImage, current: CGImage, dy: Int) -> Bool {
         guard rejectsPeriodLock, isPeriodLockSuspect(dy: dy) else { return false }
         if let lock = lastPeriodLock,
-           lock.reference == ObjectIdentifier(previous),
-           abs(lock.dy - dy) <= periodLockRetestTolerance {
+            lock.reference == ObjectIdentifier(previous),
+            abs(lock.dy - dy) <= periodLockRetestTolerance
+        {
             return true
         }
-        guard let probe = TranslationMeasurer.periodLockProbe(
-            previous: previous, current: current, dy: dy
-        ), probe.bestError <= probe.baseError * periodLockErrorRatio else {
+        guard
+            let probe = TranslationMeasurer.periodLockProbe(
+                previous: previous, current: current, dy: dy
+            ), probe.bestError <= probe.baseError * periodLockErrorRatio
+        else {
             return false
         }
         lastPeriodLock = (ObjectIdentifier(previous), dy)
@@ -1190,13 +1238,14 @@ public final class VisionStitcher {
 
         let maxHorizontalShift = max(8, Double(current.width) * 0.01)
         if let quick = try? TranslationMeasurer.measureMovingContent(previous: previous, current: current),
-           quick.dy >= minShift, abs(quick.dx) <= maxHorizontalShift,
-           let precise = try? TranslationMeasurer.measureMovingContent(
-               previous: previous, current: current, maximumProbeWidth: 320, preservesSourceRows: true
-           ),
-           precise.dy >= minShift, abs(precise.dx) <= maxHorizontalShift,
-           abs(quick.dy - precise.dy) <= max(4, abs(precise.dy) * 0.08),
-           hasInteriorMotion(previous: previous, current: current) {
+            quick.dy >= minShift, abs(quick.dx) <= maxHorizontalShift,
+            let precise = try? TranslationMeasurer.measureMovingContent(
+                previous: previous, current: current, maximumProbeWidth: 320, preservesSourceRows: true
+            ),
+            precise.dy >= minShift, abs(precise.dx) <= maxHorizontalShift,
+            abs(quick.dy - precise.dy) <= max(4, abs(precise.dy) * 0.08),
+            hasInteriorMotion(previous: previous, current: current)
+        {
             return Registration(measurement: precise, method: .moving)
         }
 
@@ -1207,7 +1256,7 @@ public final class VisionStitcher {
     private func hasInteriorMotion(previous: CGImage, current: CGImage) -> Bool {
         let rect = CGRect(x: 0, y: current.height / 4, width: current.width, height: current.height / 2)
         guard let before = previous.cropping(to: rect), let after = current.cropping(to: rect),
-              let stationary = TranslationMeasurer.alignedErrorStats(previous: before, current: after, dy: 0)
+            let stationary = TranslationMeasurer.alignedErrorStats(previous: before, current: after, dy: 0)
         else { return false }
         return stationary.mean > 1
     }
@@ -1220,16 +1269,17 @@ public final class VisionStitcher {
             width: current.width - 2 * insetX, height: current.height / 2
         )
         guard let before = previous.cropping(to: rect), let after = current.cropping(to: rect),
-              let stationary = TranslationMeasurer.alignedErrorStats(previous: before, current: after, dy: 0),
-              stationary.mean > 1,
-              let measurement = try? TranslationMeasurer.measure(previous: before, current: after),
-              measurement.dy >= minShift, measurement.dy <= Double(after.height / 2),
-              measurement.confidence >= confidenceThreshold,
-              abs(measurement.dx) <= 2,
-              let aligned = TranslationMeasurer.alignedErrorStats(
-                  previous: before, current: after, dy: Int(measurement.dy.rounded())
-              ),
-              aligned.regionMax <= min(16, stationary.mean * 0.6) else { return nil }
+            let stationary = TranslationMeasurer.alignedErrorStats(previous: before, current: after, dy: 0),
+            stationary.mean > 1,
+            let measurement = try? TranslationMeasurer.measure(previous: before, current: after),
+            measurement.dy >= minShift, measurement.dy <= Double(after.height / 2),
+            measurement.confidence >= confidenceThreshold,
+            abs(measurement.dx) <= 2,
+            let aligned = TranslationMeasurer.alignedErrorStats(
+                previous: before, current: after, dy: Int(measurement.dy.rounded())
+            ),
+            aligned.regionMax <= min(16, stationary.mean * 0.6)
+        else { return nil }
         return measurement
     }
 
@@ -1279,16 +1329,19 @@ public final class VisionStitcher {
         guard left + right + insets.top + insets.bottom > 0 else { return stitched }
         let outputHeight = stitched.height + insets.top + insets.bottom
         guard let source,
-              left + stitched.width + right == source.width,
-              let context = Self.makeCanvas(width: source.width, capacity: outputHeight, like: source)
+            left + stitched.width + right == source.width,
+            let context = Self.makeCanvas(width: source.width, capacity: outputHeight, like: source)
         else { return nil }
 
         let activeHeight = source.height - insets.top - insets.bottom
         if left + right > 0 {
             // 背景取自活动区的侧边，避免把顶栏或底栏的颜色延展到正文。
-            guard let sideSource = source.cropping(to: CGRect(
-                x: 0, y: insets.top, width: source.width, height: activeHeight
-            )) else { return nil }
+            guard
+                let sideSource = source.cropping(
+                    to: CGRect(
+                        x: 0, y: insets.top, width: source.width, height: activeHeight
+                    ))
+            else { return nil }
 
             // 自动侧栏与裁过安全区的首屏等高，避免圆角或底框出现在接缝处。
             let manualSides = insets.left > 0 || insets.right > 0
@@ -1297,23 +1350,30 @@ public final class VisionStitcher {
                 drawSideBackdrop(from: sideSource, x: x, width: width, outputHeight: outputHeight, in: context)
                 guard let side = sideSource.cropping(to: CGRect(x: x, y: 0, width: width, height: sideHeight))
                 else { return nil }
-                context.draw(side, in: CGRect(
-                    x: x, y: outputHeight - insets.top - sideHeight, width: width, height: sideHeight
-                ))
+                context.draw(
+                    side,
+                    in: CGRect(
+                        x: x, y: outputHeight - insets.top - sideHeight, width: width, height: sideHeight
+                    ))
             }
         }
         // 顶底栏从同一首帧取全宽，覆盖两侧背景的对应位置。
         if insets.top > 0 {
             guard let top = source.cropping(to: CGRect(x: 0, y: 0, width: source.width, height: insets.top))
             else { return nil }
-            context.draw(top, in: CGRect(
-                x: 0, y: outputHeight - insets.top, width: source.width, height: insets.top
-            ))
+            context.draw(
+                top,
+                in: CGRect(
+                    x: 0, y: outputHeight - insets.top, width: source.width, height: insets.top
+                ))
         }
         if insets.bottom > 0 {
-            guard let bottom = source.cropping(to: CGRect(
-                x: 0, y: source.height - insets.bottom, width: source.width, height: insets.bottom
-            )) else { return nil }
+            guard
+                let bottom = source.cropping(
+                    to: CGRect(
+                        x: 0, y: source.height - insets.bottom, width: source.width, height: insets.bottom
+                    ))
+            else { return nil }
             context.draw(bottom, in: CGRect(x: 0, y: 0, width: source.width, height: insets.bottom))
         }
         context.draw(stitched, in: CGRect(x: left, y: insets.bottom, width: stitched.width, height: stitched.height))
@@ -1328,7 +1388,8 @@ public final class VisionStitcher {
         in context: CGContext
     ) {
         guard width > 0,
-              let pixels = TranslationMeasurer.tightPixels(frame) else { return }
+            let pixels = TranslationMeasurer.tightPixels(frame)
+        else { return }
         let row = quietestRow(
             in: pixels,
             frameWidth: frame.width,
@@ -1336,9 +1397,11 @@ public final class VisionStitcher {
             x: x,
             width: width
         )
-        guard let strip = frame.cropping(
-            to: CGRect(x: x, y: row, width: width, height: 1)
-        ) else {
+        guard
+            let strip = frame.cropping(
+                to: CGRect(x: x, y: row, width: width, height: 1)
+            )
+        else {
             return
         }
         context.draw(
@@ -1389,7 +1452,8 @@ public final class VisionStitcher {
         let pWidth = max(1, Int((Double(frame.width) * scale).rounded()))
         let previewCapacity = max(2, Int((Double(capacity) * scale).rounded()) + 1)
         guard let newCanvas = allocateCanvas(frame.width, capacity, frame),
-              let newPreviewCanvas = allocateCanvas(pWidth, previewCapacity, frame) else {
+            let newPreviewCanvas = allocateCanvas(pWidth, previewCapacity, frame)
+        else {
             return false
         }
         canvas = newCanvas
@@ -1415,22 +1479,29 @@ public final class VisionStitcher {
         // 2. makeImage 的数据行序与缓冲相反（上下翻转）
         // 叠加效果：strip 从 capacity 顶部（高 y）向下堆放 + 裁剪 (0,0,w,used) = 正立长图
         if let canvas {
-            canvas.draw(strip, in: CGRect(x: 0, y: canvas.height - usedHeight - strip.height,
-                                          width: strip.width, height: strip.height))
+            canvas.draw(
+                strip,
+                in: CGRect(
+                    x: 0, y: canvas.height - usedHeight - strip.height,
+                    width: strip.width, height: strip.height))
         }
         if let previewCanvas {
             let pHeight = previewHeight(for: strip.height)
-            previewCanvas.draw(strip, in: CGRect(x: 0, y: previewCanvas.height - previewUsed - pHeight,
-                                                 width: previewCanvas.width, height: pHeight))
+            previewCanvas.draw(
+                strip,
+                in: CGRect(
+                    x: 0, y: previewCanvas.height - previewUsed - pHeight,
+                    width: previewCanvas.width, height: pHeight))
         }
     }
 
     private func growIfNeeded(additionalHeight: Int) -> Bool {
         // 两块画布都准备好后才替换。预览分配失败时也保留旧长图画布。
         guard let newCanvas = resizedCanvas(canvas, requiredHeight: usedHeight + additionalHeight),
-              let newPreviewCanvas = resizedCanvas(
-                  previewCanvas, requiredHeight: previewUsed + previewHeight(for: additionalHeight)
-              ) else { return false }
+            let newPreviewCanvas = resizedCanvas(
+                previewCanvas, requiredHeight: previewUsed + previewHeight(for: additionalHeight)
+            )
+        else { return false }
         canvas = newCanvas
         previewCanvas = newPreviewCanvas
         return true
@@ -1442,7 +1513,8 @@ public final class VisionStitcher {
         guard requiredHeight > context.height else { return context }
         let capacity = max(context.height * 2, requiredHeight)
         guard let old = context.makeImage(),
-              let resized = allocateCanvas(context.width, capacity, old) else { return nil }
+            let resized = allocateCanvas(context.width, capacity, old)
+        else { return nil }
         resized.draw(old, in: CGRect(x: 0, y: capacity - old.height, width: old.width, height: old.height))
         return resized
     }

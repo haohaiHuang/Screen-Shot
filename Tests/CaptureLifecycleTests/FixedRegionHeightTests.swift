@@ -31,11 +31,15 @@ private func topDownPixels(_ image: CGImage) -> Data {
 }
 
 private func markedFrame(_ source: CGImage, offset: Int, top: Int, bottom: Int) -> CGImage {
-    let width = 460, height = 600, left = 76, right = 64
+    let width = 460
+    let height = 600
+    let left = 76
+    let right = 64
     let bodyHeight = height - top - bottom
     let canvas = frameCanvas(width: width, height: height)
-    canvas.draw(crop(source, offset: offset, height: bodyHeight),
-                in: CGRect(x: left, y: bottom, width: source.width, height: bodyHeight))
+    canvas.draw(
+        crop(source, offset: offset, height: bodyHeight),
+        in: CGRect(x: left, y: bottom, width: source.width, height: bodyHeight))
     fill([50, 65, 80], in: CGRect(x: 0, y: bottom, width: left, height: bodyHeight), on: canvas)
     fill([70, 75, 80], in: CGRect(x: width - right, y: bottom, width: right, height: bodyHeight), on: canvas)
     fill(leftMarker, in: CGRect(x: 8, y: height - top - 93, width: 8, height: 3), on: canvas)
@@ -46,35 +50,45 @@ private func markedFrame(_ source: CGImage, offset: Int, top: Int, bottom: Int) 
 }
 
 @MainActor
-private func checkMarker(_ color: [UInt8], image: CGImage, pixels: Data,
-                         xRange: Range<Int>, yRange: Range<Int>, label: String) {
+private func checkMarker(
+    _ color: [UInt8], image: CGImage, pixels: Data,
+    xRange: Range<Int>, yRange: Range<Int>, label: String
+) {
     let boundsFit = xRange.upperBound <= image.width && yRange.upperBound <= image.height
-    let fitsPosition = xRange.isEmpty || yRange.isEmpty || boundsFit && yRange.allSatisfy { y in
-        xRange.allSatisfy { x in
-            let index = (y * image.width + x) * 4
-            return pixels[index..<(index + 4)].elementsEqual(color)
-        }
-    }
+    let fitsPosition =
+        xRange.isEmpty || yRange.isEmpty
+        || boundsFit
+            && yRange.allSatisfy { y in
+                xRange.allSatisfy { x in
+                    let index = (y * image.width + x) * 4
+                    return pixels[index..<(index + 4)].elementsEqual(color)
+                }
+            }
     let count = stride(from: 0, to: pixels.count, by: 4).count {
         pixels[$0..<($0 + 4)].elementsEqual(color)
     }
     let expected = xRange.count * yRange.count
-    check(fitsPosition && count == expected,
-          "\(label) 位置、宽度、行数与出现次数（像素 \(count)/\(expected)）")
+    check(
+        fitsPosition && count == expected,
+        "\(label) 位置、宽度、行数与出现次数（像素 \(count)/\(expected)）")
 }
 
 @MainActor
-private func checkFinished(_ session: StitchSession, reason: CaptureCompletionReason,
-                           width: Int, height: Int, lastRow: CGImage, label: String) {
+private func checkFinished(
+    _ session: StitchSession, reason: CaptureCompletionReason,
+    width: Int, height: Int, lastRow: CGImage, label: String
+) {
     check(session.state == .finished(reason) && session.canExport, "\(label) 结束原因（\(session.state)）")
     guard let image = session.preview else {
         check(false, "\(label) 有成品可校验")
         return
     }
-    check(image.width == width && image.height == height && session.totalHeight == height,
-          "\(label) 成品与界面高度（\(image.width)×\(image.height)，界面 \(session.totalHeight)）")
-    check(imageBytes(crop(image, offset: image.height - 1, height: 1)) == imageBytes(lastRow),
-          "\(label) 成品末行匹配源像素")
+    check(
+        image.width == width && image.height == height && session.totalHeight == height,
+        "\(label) 成品与界面高度（\(image.width)×\(image.height)，界面 \(session.totalHeight)）")
+    check(
+        imageBytes(crop(image, offset: image.height - 1, height: 1)) == imageBytes(lastRow),
+        "\(label) 成品末行匹配源像素")
 }
 
 @MainActor
@@ -103,24 +117,32 @@ func runFixedRegionHeightTests() async {
             let bodyTop = include ? top : 0
             let width = include ? 460 : 368
             let height = bodyHeight + (include ? top + bottom : 0)
-            check(session.state == .finished(.user) && image.width == width && image.height == height,
-                  "\(label) 成品尺寸（\(image.width)×\(image.height)，预期 \(width)×\(height)）")
+            check(
+                session.state == .finished(.user) && image.width == width && image.height == height,
+                "\(label) 成品尺寸（\(image.width)×\(image.height)，预期 \(width)×\(height)）")
             let pixels = topDownPixels(image)
-            checkMarker(topColor, image: image, pixels: pixels,
-                        xRange: 0..<width, yRange: 0..<bodyTop, label: "\(label) 顶栏")
+            checkMarker(
+                topColor, image: image, pixels: pixels,
+                xRange: 0..<width, yRange: 0..<bodyTop, label: "\(label) 顶栏")
             let bodyEnd = bodyTop + bodyHeight
-            checkMarker(bottomColor, image: image, pixels: pixels,
-                        xRange: 0..<width, yRange: bodyEnd..<height, label: "\(label) 底栏")
-            checkMarker(leftMarker, image: image, pixels: pixels,
-                        xRange: include ? 8..<16 : 0..<0,
-                        yRange: (bodyTop + 90)..<(bodyTop + 93), label: "\(label) 左栏标记")
-            checkMarker(rightMarker, image: image, pixels: pixels,
-                        xRange: include ? 444..<452 : 0..<0,
-                        yRange: (bodyTop + 90)..<(bodyTop + 94), label: "\(label) 右栏标记")
-            let body = image.cropping(to: CGRect(x: include ? 76 : 24, y: bodyTop,
-                                                  width: source.width, height: bodyHeight))
-            check(body.map(imageBytes) == imageBytes(crop(source, offset: 0, height: bodyHeight)),
-                  "\(label) 正文横纵坐标和接缝逐像素匹配")
+            checkMarker(
+                bottomColor, image: image, pixels: pixels,
+                xRange: 0..<width, yRange: bodyEnd..<height, label: "\(label) 底栏")
+            checkMarker(
+                leftMarker, image: image, pixels: pixels,
+                xRange: include ? 8..<16 : 0..<0,
+                yRange: (bodyTop + 90)..<(bodyTop + 93), label: "\(label) 左栏标记")
+            checkMarker(
+                rightMarker, image: image, pixels: pixels,
+                xRange: include ? 444..<452 : 0..<0,
+                yRange: (bodyTop + 90)..<(bodyTop + 94), label: "\(label) 右栏标记")
+            let body = image.cropping(
+                to: CGRect(
+                    x: include ? 76 : 24, y: bodyTop,
+                    width: source.width, height: bodyHeight))
+            check(
+                body.map(imageBytes) == imageBytes(crop(source, offset: 0, height: bodyHeight)),
+                "\(label) 正文横纵坐标和接缝逐像素匹配")
         }
     }
 
@@ -138,8 +160,9 @@ func runFixedRegionHeightTests() async {
             if expectedHeight == 0 || index == offsets.count - 1 {
                 check(await waitUntil { capture.stopCount == 1 }, "T06 \(label) 自动停止")
             } else {
-                check(await waitUntil { session.appendedCount == index && session.totalHeight > 0 },
-                      "T06 \(label) 已消费前置帧 \(index)")
+                check(
+                    await waitUntil { session.appendedCount == index && session.totalHeight > 0 },
+                    "T06 \(label) 已消费前置帧 \(index)")
             }
         }
         await session.finish()
@@ -147,40 +170,47 @@ func runFixedRegionHeightTests() async {
 
         if expectedHeight == 0 {
             if case .failed(let failure) = session.state {
-                check(failure.message.contains("599") && failure.message.contains("首帧"),
-                      "T06 首帧超限说明原因")
+                check(
+                    failure.message.contains("599") && failure.message.contains("首帧"),
+                    "T06 首帧超限说明原因")
             } else {
                 check(false, "T06 首帧超限进入失败态（\(session.state)）")
             }
-            check(session.preview == nil && session.totalHeight == 0 && !session.canExport,
-                  "T06 首帧超限无成品、无末行")
+            check(
+                session.preview == nil && session.totalHeight == 0 && !session.canExport,
+                "T06 首帧超限无成品、无末行")
         } else {
             let first = markedFrame(source, offset: 0, top: 0, bottom: 40)
-            checkFinished(session, reason: .heightLimit, width: 460, height: expectedHeight,
-                          lastRow: crop(first, offset: 599, height: 1), label: "T06 \(label)")
+            checkFinished(
+                session, reason: .heightLimit, width: 460, height: expectedHeight,
+                lastRow: crop(first, offset: 599, height: 1), label: "T06 \(label)")
             let bodyLast = session.preview?.cropping(to: CGRect(x: 76, y: 619, width: 320, height: 1))
-            check(bodyLast.map(imageBytes) == imageBytes(crop(source, offset: 619, height: 1)),
-                  "T06 \(label) 保留的正文末行对应源行 619")
+            check(
+                bodyLast.map(imageBytes) == imageBytes(crop(source, offset: 619, height: 1)),
+                "T06 \(label) 保留的正文末行对应源行 619")
             check(session.appendedCount == 1 && capture.stopCount == 1, "T06 \(label) 只保留一段且只停止一次")
         }
     }
 
     let recoveryCapture = FakeCapture()
-    let recovery = StitchSession(appName: "Test", windowTitle: "Recovery cap", capture: recoveryCapture, maxTotalHeight: 625)
+    let recovery = StitchSession(
+        appName: "Test", windowTitle: "Recovery cap", capture: recoveryCapture, maxTotalHeight: 625)
     let recoveryTask = Task { await recovery.start() }
     recovery.beginCapture(top: 40, left: 1, right: 1, includeFixedRegions: true)
     let recoverySource = makeImage(width: 160, height: 900, seed: 0x8899)
     func recoveryFrame(_ offset: Int) -> CGImage {
         let canvas = frameCanvas(width: 160, height: 600)
-        canvas.draw(crop(recoverySource, offset: offset, height: 560),
-                    in: CGRect(x: 0, y: 0, width: 160, height: 560))
+        canvas.draw(
+            crop(recoverySource, offset: offset, height: 560),
+            in: CGRect(x: 0, y: 0, width: 160, height: 560))
         fill(topColor, in: CGRect(x: 0, y: 560, width: 160, height: 40), on: canvas)
         return canvas.makeImage()!
     }
     for (index, offset) in [0, 60, 75].enumerated() {
         recoveryCapture.yield(CapturedFrame(image: recoveryFrame(offset)))
-        check(await waitUntil { recovery.appendedCount == index && recovery.totalHeight > 0 },
-              "T06 带顶栏补底夹具已消费帧 \(index)")
+        check(
+            await waitUntil { recovery.appendedCount == index && recovery.totalHeight > 0 },
+            "T06 带顶栏补底夹具已消费帧 \(index)")
     }
     check(recovery.totalHeight == 563, "T06 补底前已验证正文 563 行")
     await recovery.finish()
@@ -190,12 +220,15 @@ func runFixedRegionHeightTests() async {
         $0.cropping(to: CGRect(x: 1, y: $0.height - 1, width: 158, height: 1))
     }
     let sourceRow = recoverySource.cropping(to: CGRect(x: 1, y: 584, width: 158, height: 1))!
-    check(recovery.state == .finished(.heightLimit) && recovery.canExport && recoveryCapture.stopCount == 1,
-          "T06 补底到上限保留结束原因且停止一次（\(recovery.state)）")
-    check(result?.width == 160 && result?.height == 625 && recovery.totalHeight == 625,
-          "T06 顶栏与补底合计 625 行（成品 \(result?.height ?? 0)，界面 \(recovery.totalHeight)）")
-    check(lastRow.map(imageBytes) == imageBytes(sourceRow),
-          "T06 补底成品末行的正文对应源行 584")
+    check(
+        recovery.state == .finished(.heightLimit) && recovery.canExport && recoveryCapture.stopCount == 1,
+        "T06 补底到上限保留结束原因且停止一次（\(recovery.state)）")
+    check(
+        result?.width == 160 && result?.height == 625 && recovery.totalHeight == 625,
+        "T06 顶栏与补底合计 625 行（成品 \(result?.height ?? 0)，界面 \(recovery.totalHeight)）")
+    check(
+        lastRow.map(imageBytes) == imageBytes(sourceRow),
+        "T06 补底成品末行的正文对应源行 584")
 
     // Corrupt chroma in the overlap while preserving the luminance used for registration.
     func badFrame(_ offset: Int, corrupt: Bool = false) -> CGImage {
@@ -206,11 +239,12 @@ func runFixedRegionHeightTests() async {
             pixels[i] = 50 + pixels[i] / 2 + (corruptedOverlap ? 30 : 0)
             pixels[i + 2] = 85 + pixels[i + 2] / 3 - (corruptedOverlap ? 80 : 0)
         }
-        return CGImage(width: 160, height: 600, bitsPerComponent: 8, bitsPerPixel: 32,
-                       bytesPerRow: 160 * 4, space: CGColorSpaceCreateDeviceRGB(),
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                       provider: CGDataProvider(data: pixels as CFData)!, decode: nil,
-                       shouldInterpolate: false, intent: .defaultIntent)!
+        return CGImage(
+            width: 160, height: 600, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: 160 * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: CGDataProvider(data: pixels as CFData)!, decode: nil,
+            shouldInterpolate: false, intent: .defaultIntent)!
     }
     let badCapture = FakeCapture()
     let badSession = StitchSession(appName: "Test", windowTitle: "Bad frame", capture: badCapture, maxTotalHeight: 680)
@@ -218,21 +252,25 @@ func runFixedRegionHeightTests() async {
     badSession.beginCapture(bottom: 1, left: 1, right: 1)
     for (index, offset) in [0, 55].enumerated() {
         badCapture.yield(CapturedFrame(image: badFrame(offset)))
-        check(await waitUntil { badSession.appendedCount == index && badSession.totalHeight > 0 },
-              "T06 坏帧夹具已消费前置帧 \(index)")
+        check(
+            await waitUntil { badSession.appendedCount == index && badSession.totalHeight > 0 },
+            "T06 坏帧夹具已消费前置帧 \(index)")
     }
     badCapture.yield(CapturedFrame(image: badFrame(110, corrupt: true)))
-    check(await waitUntil { badSession.verificationFailedCount == 1 || badCapture.stopCount > 0 }
-          && badSession.verificationFailedCount == 1 && badSession.totalHeight == 654
-          && badSession.state == .capturing,
-          "T06 超预算坏帧被重叠校验拒绝并保留采集状态（\(badSession.state)）")
+    check(
+        await waitUntil { badSession.verificationFailedCount == 1 || badCapture.stopCount > 0 }
+            && badSession.verificationFailedCount == 1 && badSession.totalHeight == 654
+            && badSession.state == .capturing,
+        "T06 超预算坏帧被重叠校验拒绝并保留采集状态（\(badSession.state)）")
     badCapture.yield(CapturedFrame(image: badFrame(65)))
-    check(await waitUntil { badSession.appendedCount == 2 || badCapture.stopCount > 0 }
-          && badSession.appendedCount == 2 && badSession.state == .capturing,
-          "T06 超预算坏帧未结束，之后的有效帧还能从原基准追加")
+    check(
+        await waitUntil { badSession.appendedCount == 2 || badCapture.stopCount > 0 }
+            && badSession.appendedCount == 2 && badSession.state == .capturing,
+        "T06 超预算坏帧未结束，之后的有效帧还能从原基准追加")
     await badSession.finish()
     await badTask.value
     let expectedLast = badFrame(65).cropping(to: CGRect(x: 1, y: 598, width: 158, height: 1))!
-    checkFinished(badSession, reason: .user, width: 158, height: 664, lastRow: expectedLast,
-                  label: "T06 坏帧后正常结束")
+    checkFinished(
+        badSession, reason: .user, width: 158, height: 664, lastRow: expectedLast,
+        label: "T06 坏帧后正常结束")
 }

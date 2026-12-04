@@ -74,7 +74,9 @@ package final class FrameCapture: NSObject, CaptureFrameSource {
 }
 
 extension FrameCapture: SCStreamOutput {
-    package nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+    package nonisolated func stream(
+        _ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType
+    ) {
         guard type == .screen, let frame = Self.decode(sampleBuffer) else { return }
         // 串行 outputQueue 直接 yield，保证帧序；经 Task 跳转 MainActor 可能乱序
         frames.continuation.yield(frame)
@@ -82,16 +84,16 @@ extension FrameCapture: SCStreamOutput {
 
     package nonisolated static func decode(_ sampleBuffer: CMSampleBuffer) -> CapturedFrame? {
         guard sampleBuffer.isValid,
-              CMSampleBufferDataIsReady(sampleBuffer),
-              let attachmentsArray = CMSampleBufferGetSampleAttachmentsArray(
+            CMSampleBufferDataIsReady(sampleBuffer),
+            let attachmentsArray = CMSampleBufferGetSampleAttachmentsArray(
                 sampleBuffer,
                 createIfNecessary: false
-              ) as? [[SCStreamFrameInfo: Any]],
-              let attachments = attachmentsArray.first,
-              let statusRawValue = attachments[.status] as? Int,
-              let status = SCFrameStatus(rawValue: statusRawValue),
-              status == .complete || status == .started,
-              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
+            ) as? [[SCStreamFrameInfo: Any]],
+            let attachments = attachmentsArray.first,
+            let statusRawValue = attachments[.status] as? Int,
+            let status = SCFrameStatus(rawValue: statusRawValue),
+            status == .complete || status == .started,
+            let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
         else { return nil }
 
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
@@ -99,10 +101,10 @@ extension FrameCapture: SCStreamOutput {
         // 输出位图在窗口 resize 时可能保持原尺寸，screenRect 则使用实际屏幕点。
         // 附件缺失意味着本帧的窗口尺寸未知。
         guard let dictionary = attachments[.screenRect] as? NSDictionary,
-              let rect = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
-              let width = Int(exactly: rect.width.rounded()),
-              let height = Int(exactly: rect.height.rounded()),
-              width > 0, height > 0
+            let rect = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
+            let width = Int(exactly: rect.width.rounded()),
+            let height = Int(exactly: rect.height.rounded()),
+            width > 0, height > 0
         else { return CapturedFrame(image: image) }
         return CapturedFrame(image: image, contentWidth: width, contentHeight: height)
     }

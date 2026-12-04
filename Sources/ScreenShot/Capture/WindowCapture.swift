@@ -1,5 +1,5 @@
-import Foundation
 import AppKit
+import Foundation
 import ImageExport
 import ScreenCaptureKit
 import UniformTypeIdentifiers
@@ -39,7 +39,8 @@ enum WindowCapture {
 
     /// 文件名中替换掉路径分隔符等不安全字符
     private static func sanitize(_ name: String) -> String {
-        let cleaned = name
+        let cleaned =
+            name
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespaces)

@@ -64,12 +64,13 @@ var sizes = CaptureFrameSizeValidator()
 check(sizes.validate(width: 800, height: 600) == nil, "首帧锁定尺寸")
 check(sizes.validate(width: 800, height: 600) == nil, "相同尺寸继续捕获")
 check(
-    sizes.validate(width: 801, height: 600) == .frameSizeChanged(
-        expectedWidth: 800,
-        expectedHeight: 600,
-        actualWidth: 801,
-        actualHeight: 600
-    ),
+    sizes.validate(width: 801, height: 600)
+        == .frameSizeChanged(
+            expectedWidth: 800,
+            expectedHeight: 600,
+            actualWidth: 801,
+            actualHeight: 600
+        ),
     "尺寸变化产生明确失败"
 )
 
@@ -147,7 +148,7 @@ func makeImage(width: Int, height: Int, seed: UInt32 = 0x1357) -> CGImage {
     var state = seed
     for y in 0..<height {
         for x in 0..<width {
-            state = state &* 1664525 &+ 1013904223
+            state = state &* 1_664_525 &+ 1_013_904_223
             let noise = CGFloat((state >> 24) & 0xff) / 255
             let vertical = CGFloat(y) / CGFloat(max(1, height - 1))
             context.setFillColor(red: noise, green: vertical, blue: CGFloat(x % 29) / 28, alpha: 1)
@@ -177,14 +178,17 @@ func imageBytes(_ image: CGImage) -> Data {
     return Data(bytes: context.data!, count: image.width * image.height * 4)
 }
 
-func makeSample(status: SCFrameStatus, width: Int, height: Int, contentRect: CGRect?, screenRect: CGRect? = nil) -> CMSampleBuffer {
+func makeSample(status: SCFrameStatus, width: Int, height: Int, contentRect: CGRect?, screenRect: CGRect? = nil)
+    -> CMSampleBuffer
+{
     var pixelBuffer: CVPixelBuffer?
     CVPixelBufferCreate(
         kCFAllocatorDefault,
         width,
         height,
         kCVPixelFormatType_32BGRA,
-        [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary,
+        [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true]
+            as CFDictionary,
         &pixelBuffer
     )
     let buffer = pixelBuffer!
@@ -236,8 +240,12 @@ func waitUntil(_ condition: @escaping @MainActor () -> Bool) async -> Bool {
 func runCaptureSessionTests() async {
     print("--- 首尾帧、边界和尺寸附件合成回归 ---")
 
-    let startedSample = makeSample(status: .started, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 100, height: 80), screenRect: CGRect(x: 0, y: 0, width: 50, height: 40))
-    let idleSample = makeSample(status: .idle, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 100, height: 80), screenRect: CGRect(x: 0, y: 0, width: 50, height: 40))
+    let startedSample = makeSample(
+        status: .started, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 100, height: 80),
+        screenRect: CGRect(x: 0, y: 0, width: 50, height: 40))
+    let idleSample = makeSample(
+        status: .idle, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 100, height: 80),
+        screenRect: CGRect(x: 0, y: 0, width: 50, height: 40))
     let started = FrameCapture.decode(startedSample)
     check(started?.image.width == 100, "ScreenCaptureKit .started 携带图像时可解码")
     check(FrameCapture.decode(idleSample) == nil, ".idle 不伪造新图像帧")
@@ -325,8 +333,9 @@ func runCaptureSessionTests() async {
     check(orderedSession.canExport, "正常结束已消费尾帧后可导出")
     let frozenImage = orderedSession.preview
     if case .terminated = orderedCapture.yield(CapturedFrame(image: first)) {
-        check(orderedSession.state == .finished(.user) && orderedSession.preview === frozenImage,
-              "结束后迟到帧不能改写结束原因或结果")
+        check(
+            orderedSession.state == .finished(.user) && orderedSession.preview === frozenImage,
+            "结束后迟到帧不能改写结束原因或结果")
     } else {
         check(false, "结束后迟到帧不能改写结束原因或结果")
     }
@@ -342,15 +351,18 @@ func runCaptureSessionTests() async {
     await incompleteSession.finish()
     await incompleteStart.value
     let expectedVerified = tall.cropping(to: CGRect(x: 1, y: 0, width: 158, height: 628))!
-    check(incompleteSession.canExport && incompleteSession.preview.map(imageBytes) == imageBytes(expectedVerified),
-          "T05 证据不足时仍可导出逐像素一致的已验证正文")
-    check(incompleteSession.stateMessage?.contains("末尾可能不完整") == true,
-          "T05 结束后提示末尾可能不完整")
+    check(
+        incompleteSession.canExport && incompleteSession.preview.map(imageBytes) == imageBytes(expectedVerified),
+        "T05 证据不足时仍可导出逐像素一致的已验证正文")
+    check(
+        incompleteSession.stateMessage?.contains("末尾可能不完整") == true,
+        "T05 结束后提示末尾可能不完整")
     check(orderedSession.stateMessage == nil, "T05 手动底栏跳过自动补回及提示")
 
     let limitCapture = FakeCapture()
     limitCapture.suspendsStop = true
-    let limitSession = StitchSession(appName: "Test", windowTitle: "Tail limit", capture: limitCapture, maxTotalHeight: 680)
+    let limitSession = StitchSession(
+        appName: "Test", windowTitle: "Tail limit", capture: limitCapture, maxTotalHeight: 680)
     limitSession.beginCapture(bottom: 1, left: 1, right: 1)
     let limitStart = Task { await limitSession.start() }
     limitCapture.yield(CapturedFrame(image: first))
@@ -408,7 +420,8 @@ func runCaptureSessionTests() async {
     let startupErrorCapture = FakeCapture()
     startupErrorCapture.suspendsStartup = true
     startupErrorCapture.failsStartupAfterResume = true
-    let startupErrorSession = StitchSession(appName: "Test", windowTitle: "Late start error", capture: startupErrorCapture)
+    let startupErrorSession = StitchSession(
+        appName: "Test", windowTitle: "Late start error", capture: startupErrorCapture)
     let startupErrorTask = Task { await startupErrorSession.start() }
     check(await waitUntil { startupErrorCapture.hasParkedStartup }, "迟到启动错误夹具已挂起")
     let cancelBeforeError = Task { await startupErrorSession.cancel() }
@@ -422,13 +435,20 @@ func runCaptureSessionTests() async {
     let retinaSession = StitchSession(appName: "Test", windowTitle: "Retina", capture: retinaCapture)
     retinaSession.beginCapture()
     let retinaTask = Task { await retinaSession.start() }
-    let initialRetina = FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40), screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!
+    let initialRetina = FrameCapture.decode(
+        makeSample(
+            status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40),
+            screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!
     retinaCapture.yield(initialRetina)
     check(await waitUntil { retinaSession.totalHeight == 80 }, "Retina 首帧使用输出位图完成拼接")
     retinaCapture.yield(FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: nil))!)
     let consumedMissing = await waitUntil { retinaSession.state != .capturing || retinaSession.discardedCount == 1 }
     check(consumedMissing && retinaSession.discardedCount == 1, "Retina 已消费暂缺尺寸附件的静止帧")
-    retinaCapture.yield(FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40), screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!)
+    retinaCapture.yield(
+        FrameCapture.decode(
+            makeSample(
+                status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40),
+                screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!)
     let consumedRestored = await waitUntil { retinaSession.state != .capturing || retinaSession.discardedCount == 2 }
     check(consumedRestored && retinaSession.discardedCount == 2, "Retina 已消费尺寸附件恢复的静止帧")
     await retinaSession.finish()
@@ -437,12 +457,18 @@ func runCaptureSessionTests() async {
     check(retinaSession.state == .finished(.user) && retinaSession.canExport, "Retina 尺寸附件暂缺后恢复仍可导出")
 
     let missingFirstCapture = FakeCapture()
-    let missingFirstSession = StitchSession(appName: "Test", windowTitle: "Missing first rect", capture: missingFirstCapture)
+    let missingFirstSession = StitchSession(
+        appName: "Test", windowTitle: "Missing first rect", capture: missingFirstCapture)
     missingFirstSession.beginCapture()
     let missingFirstTask = Task { await missingFirstSession.start() }
-    missingFirstCapture.yield(FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: nil))!)
+    missingFirstCapture.yield(
+        FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: nil))!)
     check(await waitUntil { missingFirstSession.totalHeight == 80 }, "缺少尺寸附件的首帧已消费")
-    missingFirstCapture.yield(FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40), screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!)
+    missingFirstCapture.yield(
+        FrameCapture.decode(
+            makeSample(
+                status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40),
+                screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!)
     let consumedAfterMissingFirst = await waitUntil {
         missingFirstSession.state != .capturing || missingFirstSession.discardedCount == 1
     }
@@ -459,10 +485,21 @@ func runCaptureSessionTests() async {
     let resizeSession = StitchSession(appName: "Test", windowTitle: "Resize", capture: resizeCapture)
     resizeSession.beginCapture()
     let resizeTask = Task { await resizeSession.start() }
-    resizeCapture.yield(FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40), screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!)
+    resizeCapture.yield(
+        FrameCapture.decode(
+            makeSample(
+                status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40),
+                screenRect: CGRect(x: 0, y: 0, width: 50, height: 40)))!)
     check(await waitUntil { resizeSession.totalHeight == 80 }, "resize 夹具首帧已消费")
-    resizeCapture.yield(FrameCapture.decode(makeSample(status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40), screenRect: CGRect(x: 0, y: 0, width: 60, height: 40)))!)
-    check(await waitUntil { if case .failed(.frameSizeChanged(50, 40, 60, 40)) = resizeSession.state { true } else { false } }, "位图不变而真实窗口矩形变化时报告精确 resize")
+    resizeCapture.yield(
+        FrameCapture.decode(
+            makeSample(
+                status: .complete, width: 100, height: 80, contentRect: CGRect(x: 0, y: 0, width: 50, height: 40),
+                screenRect: CGRect(x: 0, y: 0, width: 60, height: 40)))!)
+    check(
+        await waitUntil {
+            if case .failed(.frameSizeChanged(50, 40, 60, 40)) = resizeSession.state { true } else { false }
+        }, "位图不变而真实窗口矩形变化时报告精确 resize")
     resizeCapture.closeFrames()
     await resizeTask.value
 
@@ -473,12 +510,13 @@ func runCaptureSessionTests() async {
     bitmapCapture.yield(CapturedFrame(image: makeImage(width: 100, height: 80), contentWidth: 50, contentHeight: 40))
     check(await waitUntil { bitmapSession.totalHeight == 80 }, "位图尺寸夹具首帧已消费")
     bitmapCapture.yield(CapturedFrame(image: makeImage(width: 102, height: 80), contentWidth: 50, contentHeight: 40))
-    check(await waitUntil {
-        if case .failed(let reason) = bitmapSession.state {
-            return reason.message.contains("捕获位图尺寸发生变化")
-        }
-        return false
-    }, "窗口点尺寸不变时独立报告输出位图变化")
+    check(
+        await waitUntil {
+            if case .failed(let reason) = bitmapSession.state {
+                return reason.message.contains("捕获位图尺寸发生变化")
+            }
+            return false
+        }, "窗口点尺寸不变时独立报告输出位图变化")
     bitmapCapture.closeFrames()
     await bitmapTask.value
 

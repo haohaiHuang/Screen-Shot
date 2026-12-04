@@ -38,10 +38,12 @@ package struct ContentView: View {
 
             HStack {
                 if let selection {
-                    Label("已选：\(selection.appName) — \(selection.title.isEmpty ? "（无标题）" : selection.title)",
-                          systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.tint)
-                        .lineLimit(1)
+                    Label(
+                        "已选：\(selection.appName) — \(selection.title.isEmpty ? "（无标题）" : selection.title)",
+                        systemImage: "checkmark.circle.fill"
+                    )
+                    .foregroundStyle(.tint)
+                    .lineLimit(1)
                 } else {
                     Text("未选择窗口")
                         .foregroundStyle(.secondary)

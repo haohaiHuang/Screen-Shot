@@ -44,8 +44,7 @@ public enum CaptureFailure: Equatable, Sendable {
             let actualWidth,
             let actualHeight
         ):
-            "捕获期间窗口尺寸从 \(expectedWidth)×\(expectedHeight) 变为 " +
-            "\(actualWidth)×\(actualHeight)。为避免错图，请保持窗口大小不变后重新截屏。"
+            "捕获期间窗口尺寸从 \(expectedWidth)×\(expectedHeight) 变为 " + "\(actualWidth)×\(actualHeight)。为避免错图，请保持窗口大小不变后重新截屏。"
         }
     }
 }

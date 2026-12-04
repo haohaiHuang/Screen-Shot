@@ -60,7 +60,8 @@ package final class StitchSession: ObservableObject {
         switch state {
         case .finished(.heightLimit):
             let limit = stitcher.maxTotalHeight.formatted()
-            let message = totalHeight < stitcher.maxTotalHeight
+            let message =
+                totalHeight < stitcher.maxTotalHeight
                 ? "下一段放入后会超过 \(limit) px 长图高度上限，已结束捕获，可导出当前结果。"
                 : "已达到 \(limit) px 长图高度上限，可导出当前结果。"
             return tailIncomplete ? message + "末尾可能不完整。" : message
@@ -81,8 +82,10 @@ package final class StitchSession: ObservableObject {
     }
 
     /// 确认固定区域设置，开始正式拼接（insets 全 0 等价于跳过）
-    package func beginCapture(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0,
-                      includeFixedRegions: Bool = false) {
+    package func beginCapture(
+        top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0,
+        includeFixedRegions: Bool = false
+    ) {
         guard isAwaitingSetup, state == .starting || state == .capturing else { return }
         setUserInsets(top: top, bottom: bottom, left: left, right: right)
         stitcher.includeFixedRegions = includeFixedRegions
@@ -249,7 +252,8 @@ package final class StitchSession: ObservableObject {
 
     private func ingest(_ frame: CapturedFrame) {
         if let width = frame.contentWidth, let height = frame.contentHeight,
-           let failure = windowSizeValidator.validate(width: width, height: height) {
+            let failure = windowSizeValidator.validate(width: width, height: height)
+        {
             requestEnd(.failure(failure))
             return
         }

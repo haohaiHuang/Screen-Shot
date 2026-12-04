@@ -52,9 +52,10 @@ public struct DynamicRegionTracker: Sendable {
         tolerance: Double = 20
     ) {
         guard dy > 0, dy < previous.height,
-              previous.width == current.width, previous.height == current.height,
-              let previousData = TranslationMeasurer.tightPixels(previous),
-              let currentData = TranslationMeasurer.tightPixels(current) else { return }
+            previous.width == current.width, previous.height == current.height,
+            let previousData = TranslationMeasurer.tightPixels(previous),
+            let currentData = TranslationMeasurer.tightPixels(current)
+        else { return }
         let width = previous.width
         let overlapHeight = previous.height - dy
         let bpr = width * 4
@@ -62,11 +63,12 @@ public struct DynamicRegionTracker: Sendable {
         previousData.withUnsafeBytes { previousBuffer in
             currentData.withUnsafeBytes { currentBuffer in
                 guard let previousBytes = previousBuffer.bindMemory(to: UInt8.self).baseAddress,
-                      let currentBytes = currentBuffer.bindMemory(to: UInt8.self).baseAddress else { return }
+                    let currentBytes = currentBuffer.bindMemory(to: UInt8.self).baseAddress
+                else { return }
                 for tileRow in 0..<rows {
                     let y0 = tileRow * tileSize
                     let y1 = min(y0 + tileSize, overlapHeight)
-                    guard y0 < y1 else { continue } // 整图块都在新内容区，本轮不观测
+                    guard y0 < y1 else { continue }  // 整图块都在新内容区，本轮不观测
                     for tileColumn in 0..<columns {
                         let x0 = tileColumn * tileSize
                         let x1 = min(x0 + tileSize, width)

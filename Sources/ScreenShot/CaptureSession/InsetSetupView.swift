@@ -54,7 +54,10 @@ struct InsetSetupView: View {
                 Button("返回", action: onBack)
                     .buttonStyle(.glass)
                 Button("清除") {
-                    topInset = 0; bottomInset = 0; leftInset = 0; rightInset = 0
+                    topInset = 0
+                    bottomInset = 0
+                    leftInset = 0
+                    rightInset = 0
                 }
                 .buttonStyle(.glass)
                 Spacer()
@@ -210,7 +213,8 @@ private struct InsetSelectionCanvas: View {
     /// 从容器尺寸与图片像素尺寸直接推导，根除 letterbox 误判
     private func aspectFit(imageSize: CGSize, in container: CGSize) -> CGRect {
         guard imageSize.width > 0, imageSize.height > 0,
-              container.width > 0, container.height > 0 else { return .zero }
+            container.width > 0, container.height > 0
+        else { return .zero }
         let scale = min(container.width / imageSize.width, container.height / imageSize.height)
         let size = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
         return CGRect(

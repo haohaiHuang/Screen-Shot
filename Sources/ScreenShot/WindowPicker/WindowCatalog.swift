@@ -66,9 +66,9 @@ final class WindowCatalog: ObservableObject {
             let ownPID = ProcessInfo.processInfo.processIdentifier
 
             windows = content.windows
-                .filter { $0.windowLayer == 0 }                       // 常规应用窗口
-                .filter { $0.owningApplication?.processID != ownPID } // 排除自身
-                .filter { $0.frame.width >= 200 && $0.frame.height >= 150 } // 过滤过小工具窗
+                .filter { $0.windowLayer == 0 }  // 常规应用窗口
+                .filter { $0.owningApplication?.processID != ownPID }  // 排除自身
+                .filter { $0.frame.width >= 200 && $0.frame.height >= 150 }  // 过滤过小工具窗
                 .map {
                     WindowInfo(
                         id: $0.windowID,

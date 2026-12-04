@@ -44,9 +44,11 @@ public enum PNGExport {
     }
 
     private static func encodePNG(_ image: CGImage, to url: URL) throws {
-        guard let destination = CGImageDestinationCreateWithURL(
-            url as CFURL, UTType.png.identifier as CFString, 1, nil
-        ) else {
+        guard
+            let destination = CGImageDestinationCreateWithURL(
+                url as CFURL, UTType.png.identifier as CFString, 1, nil
+            )
+        else {
             throw CocoaError(.fileWriteUnknown)
         }
         CGImageDestinationAddImage(destination, image, nil)
@@ -65,13 +67,13 @@ public enum PNGExport {
         try file.seek(toOffset: end - UInt64(iend.count))
 
         guard try file.read(upToCount: iend.count) == iend,
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              CGImageSourceGetType(source) as String? == UTType.png.identifier,
-              CGImageSourceGetStatus(source) == .statusComplete,
-              let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              decoded.width == image.width, decoded.height == image.height,
-              decoded.dataProvider?.data != nil,
-              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            CGImageSourceGetType(source) as String? == UTType.png.identifier,
+            CGImageSourceGetStatus(source) == .statusComplete,
+            let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
+            decoded.width == image.width, decoded.height == image.height,
+            decoded.dataProvider?.data != nil,
+            CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
         else {
             throw CocoaError(.fileReadCorruptFile)
         }
