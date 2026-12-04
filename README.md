@@ -40,8 +40,13 @@ shasum -a 256 -c Screen-Shot-1.0.1.dmg.sha256
 swift run ScreenShot
 ```
 
-`./init.sh` 是标准验证入口，会执行构建及全部无框架测试 runner。由于包内有多个
-executable target，启动应用时必须明确写 `swift run ScreenShot`。
+`./init.sh` 用 Apple Swift 构建应用并运行四套测试。启动应用时指定 `swift run ScreenShot`。
+
+开发时用 Node.js 22 或更新版本运行 `npm run check`，与 GitHub Actions 使用同一入口。
+它检查任务状态、文档链接、Swift 格式、Swift 6 语言模式和 SwiftUI 设计变量，再运行
+构建与应用测试。无需执行 `npm install`。首次检查需要下载 SwiftSyntax。
+用 `npm run format` 应用 Swift 格式。
+发布前可单独运行 `npm run check:packaging`，用故障注入验证打包失败时的产物回滚。
 
 生成具有稳定应用身份的 Release `.app`：
 
@@ -122,6 +127,7 @@ Tests/StitchingTests/   合成序列测试和可选真机帧重放
 - [M9 收尾任务](docs/M9_TASKS.md)：v0.8.0 产品化收尾的执行顺序和验收条件
 - [v1.0 能力规划](docs/V1_PLAN.md)：干净分支、Task 重编号和候选能力边界
 - [当前架构](docs/ARCHITECTURE.md)：已实现的数据流、拼接算法和约束
+- [界面一致性改善计划](docs/UI_IMPROVEMENT_PLAN.md)：待设计确认的候选任务
 - [版本记录](CHANGELOG.md)
 
 ## License

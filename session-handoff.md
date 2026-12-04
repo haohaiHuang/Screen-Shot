@@ -1,10 +1,6 @@
 # Session Handoff
 
-## Current Objective
-
-- v1.0.0 已公开发布。后续从 `main` 开展 v1.0.1 稳定性修复。
-- 当前实施依据为 [v1.0.1 修复规范与计划](docs/V1_0_1_PLAN.md)，任务状态与验收证据见 [feature_list.json](feature_list.json)。
-- 修复序列从 [V101-T01 PNG 安全保存](docs/V1_0_1_PLAN.md#v101-t01) 开始。后续任务按状态表选择。下面的交付、验收和决策记录属于 v1.0.0 及更早版本。
+这里保留 v1.0.0 及更早版本的交付证据和当时的取舍。当前任务见 [任务状态表](feature_list.json)，开发验证入口见 [AGENTS.md](AGENTS.md)。
 
 ## M6–M9 Delivered
 
@@ -90,9 +86,3 @@
 - iPhone 镜像窗口已基本兼容（V1-T05），但存在已知限制：(1) App 底部 CTA 悬浮栏
   动态出现/消失导致内容跳变错位，通用适配 ROI 低；(2) 重采样视频流帧间缩放
   插值噪声在接缝处产生可见水平横纹，为视频流压缩固有限制。
-
-## Next Session Startup
-
-1. 核对 `main` 与远端的差异，运行 `./init.sh` 验证基线。
-2. 按 [修复计划](docs/V1_0_1_PLAN.md) 和 [状态表](feature_list.json) 选择第一项依赖已完成的任务。
-3. 保留修复前后的回归证据，运行标准验证，再逐项更新状态并独立提交。

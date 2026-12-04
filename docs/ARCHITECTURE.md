@@ -1,8 +1,7 @@
 # Screen-Shot 当前架构
 
-本文描述 `v1.0` 分支（自 `v0.8.0` 冻结基线演进）的已实现系统。v0.x 路线见
-[`PLAN.md`](PLAN.md)，v1.0 Task 范围与状态见 [`V1_PLAN.md`](V1_PLAN.md) 与
-`feature_list.json`。
+本文描述当前已实现的系统。版本沿革和未完成任务见 [版本记录](../CHANGELOG.md) 与
+[任务状态表](../feature_list.json)。
 
 ## 组件
 
@@ -20,6 +19,7 @@
 | 生命周期核心 | `Sources/CaptureLifecycle/CaptureLifecycle.swift` | 纯状态转换、失败原因和窗口尺寸锁定 |
 | 会话状态机 | `Sources/ScreenShot/CaptureSession/StitchSession.swift` | 消费帧、维护生命周期与统计、结束、保存和复制 |
 | 会话 UI | `Sources/ScreenShot/CaptureSession/CaptureSessionView.swift` | 实时预览、状态和操作按钮 |
+| 设计变量 | [UITokens.swift](../Sources/ScreenShot/UITokens.swift) | 保存应用自定尺寸和颜色，系统文字样式与语义色由 SwiftUI 提供 |
 | 拼接引擎 | `Sources/Stitching/VisionStitcher.swift` | 位移测量、校验、裁边与增量画布 |
 | 质量跟踪 | `Sources/Stitching/StitchQualityTracker.swift` | 连续失败、重叠规则和可恢复告警 |
 | 动态区域检测 | `Sources/Stitching/DynamicRegionTracker.swift` | 视频/GIF/动画图块的持续动态检测与冻结 |
@@ -145,7 +145,7 @@ Vision 也会给出高置信度假位移。冻结占比超过 `maxDynamicFractio
 2. **入口预裁**：`appendFrame` 先把帧裁到活动区域（`cropUserRegion`），根治
    静态顶栏把整帧配准锁零的问题；手动指定底栏时跳过 72px 安全区叠加与
    `recoverBottomContent` 补回。
-3. **可选保留固定区域**（`includeFixedRegions`，默认关）：开启时从未裁剪首帧取
+3. **可选保留固定区域**：开启时从未裁剪首帧取
    手动栏和检测到的自动侧栏各拼一次，恢复原窗口宽度。顶栏和底栏使用首帧全宽，
    正文横坐标包含手动和自动侧裁偏移，侧栏下方延展背景。关闭时只输出裁剪后的活动区。
 4. 未指定时行为与自动检测完全一致。
@@ -166,36 +166,17 @@ Vision 也会给出高置信度假位移。冻结占比超过 `maxDynamicFractio
 
 ## 会话状态与事件
 
-`CapturePhase`：
-
-- `starting`
-- `capturing`
-- `finishing`
-- `finished(user / heightLimit / cancelled)`
-- `failed(typed reason)`
-
-`VisionStitcher.appendFrame` 返回：
-
-- `firstFrame`
-- `appended`
-- `discarded`
-- `lowConfidence`
-- `verificationFailed`
-- `insufficientOverlap`
-- `unexpectedMotion`
-- `unstableContent`
-- `limitReached`
-
-会话将这些事件映射为追加、丢弃、低置信度和校验失败计数。正常结束即时封闭帧入口，
+[CapturePhase](../Sources/CaptureLifecycle/CaptureLifecycle.swift) 定义采集和终态，
+[StitchEvent](../Sources/Stitching/VisionStitcher.swift) 由会话映射为界面统计和告警。
+正常结束即时封闭帧入口，
 消费任务按到达顺序处理仍在缓冲中的有效帧，再停止底层流并生成最终图。尾帧触发
 高度上限时保留该结束原因。返回时跳过剩余帧和合成，等待底层启动和停止完成后离开。
 目标窗口关闭、流中断、拼接失败和窗口尺寸变化都会显示具体错误与返回入口。
 
 ### 拼接质量告警
 
-`StitchQualityTracker` 把低置信度、重叠校验失败、位移达到帧高 95% 导致的重叠
-不足，以及明显反向位移视为明确质量失败。连续 3 帧失败时显示告警，建议放慢滚动
-或暂停视频、GIF 和动画；普通静止帧不计失败，成功追加后立即解除告警。
+[StitchQualityTracker](../Sources/Stitching/StitchQualityTracker.swift) 统一质量失败与恢复规则，
+相关边界和默认告警阈值由 [拼接测试](../Tests/StitchingTests/main.swift) 验证。
 
 如果捕获结束时质量尚未恢复，结束页继续保留告警并标记当前结果可能不完整，避免
 用户只在操作目标窗口时错过瞬时提示。累计低置信度、校验失败、重叠不足、异常反向
@@ -217,35 +198,12 @@ PNG 先写到目标目录所在卷，校验文件结尾并按预期尺寸完整�
 
 ## 验证
 
-标准入口：
-
-```bash
-./init.sh
-```
-
-测试覆盖：
-
-- 37–400px 多组垂直位移及水平位移 sanity check
-- 端到端高度和内容一致性
-- 重叠区校验与静止帧丢弃
-- 底部静态边距、边距高估稳定化
-- 固定左右栏裁剪、完整窗口宽度恢复及固定内容只保留一次
-- 固定区超过窗口 1/3 的多栏页面与 macOS 圆角接缝
-- 固定顶部、侧栏和页面背景锁零时的运动内容自举
-- 剪贴板图像写入—读回及像素尺寸保持
-- PNG 短写、新建与覆盖、替换失败保护、暂存清理及重试
-- 保存进行中防重入、取消保留旧结果、保存/复制失败重试和成功元数据
-- 捕获生命周期转换、重复操作幂等、完成/失败原因和窗口尺寸锁定
-- 权限授权、拒绝、撤销、重检合并、真实枚举许可和普通错误分类
-- 连续质量失败阈值、成功恢复、静止不误报和 95% 重叠边界
-- 动态内容区域：视频带不阻断追加、至多一次冷启动校验失败、静态内容一致
-- 大面积动态：持续观测推高冻结占比、静止立即解冻、全帧噪声不产出错误追加
-- 通过环境变量启用的真实帧离线重放
+仓库检查见 [开发入口](../AGENTS.md)。应用断言见 [拼接](../Tests/StitchingTests/main.swift)、
+[导出](../Tests/ExportTests/main.swift)、[生命周期](../Tests/CaptureLifecycleTests/main.swift)
+和 [录屏权限](../Tests/CapturePermissionTests/main.swift)。
 
 ## v1.0 状态与未实现能力
 
-- v1.0 核心 Task 状态以 `feature_list.json` 为准：V1-T01/T02/T05/T06 done，
-  V1-T03 partial（低纹理尾部内容被多裁为已知限制，用户拍板接受），V1-T04
-  deferred（Developer ID 签名、公证和正式分发验证，留到分发阶段）
+- 极端低纹理尾部可能多裁。Developer ID 签名、公证和正式分发验证留待分发阶段。
 - 动态区域输出统一相位冻结仍为待确认候选能力
 - 候选能力：OllamaClient / OllamaAssistant、自动滚动、快捷键和菜单栏模式

@@ -10,8 +10,9 @@
       "name": "可执行的仓库规范与设计变量",
       "description": "合并仓库验证入口、固定 Swift 格式与语言模式、迁移现有 UI 数值到设计变量并精简重复的代理说明。",
       "dependencies": [],
-      "status": "in-progress",
-      "acceptance": "npm run check 通过，覆盖检查器反例、SwiftUI 设计变量和应用回归。三份界面审计文档保留原文。"
+      "status": "done",
+      "acceptance": "npm run check 通过，覆盖检查器反例、SwiftUI 设计变量和应用回归。三份界面审计文档保留原文。",
+      "evidence": "2026-12-04，macOS 26.7.4（25G424）、Apple Swift 6.4.2、Node.js 24.15.0。npm run check 退出 0：10 项任务和链接检查器测试、7 项初始化脚本断言、严格格式校验、Swift 6 语言模式、10 组设计变量 lint 自测及 17 个生产 Swift 文件检查通过。四套应用测试分别通过 211、29、148、30 项，共 418 项。对 4e4a406 迁移前的源码运行同一设计变量 lint，退出 1 并报 54 处。格式负例及三种 Swift 模式降级样本均被拒绝。npm run check:packaging 退出 0，6 项隔离回归通过。三份 UI 改善文档与 4e4a406 逐字节一致。GitHub Actions 托管执行与界面真机对照尚未运行。"
     },
     {
       "id": "V1-T01",

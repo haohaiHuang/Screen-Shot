@@ -9,6 +9,11 @@
 
 v1.0.1 候选构建 1.0.1（10）已通过本地验收，见 [V101-T09](feature_list.json)。
 
+### 开发
+
+- 新增 `npm run check` 与 macOS CI，统一 Swift 格式、语言模式、设计变量、仓库状态和回归验证。
+- 设计变量集中管理现有 SwiftUI 尺寸与颜色。打包回滚可用 `npm run check:packaging` 验证。
+
 ### 修复
 
 - 保存 PNG 失败时保留原文件，可重试新建或覆盖。

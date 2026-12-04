@@ -3,7 +3,7 @@
 > macOS 任意应用窗口长截屏（滚动截屏）工具
 > 版本：v0.x 路线基准 · 2026-07-31
 >
-> 本文是产品与路线规划；`v0.8.0` 的已实现架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
+> 本文保留 v0.x 产品与路线规划。当前架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
 > 构建与使用方式见项目根 [`README.md`](../README.md)。
 
 ## 1. 产品定义
@@ -122,10 +122,7 @@ Ollama 语义增强和 CGEvent 自动滚动目前都只是候选能力，不属�
 
 ## 6. 验证约定
 
-- 每次会话开始运行 `./init.sh`（含 `swift build` / `swift run StitchingTests`）
-- 拼接正确性以合成图像序列的单元测试为主要证据，真机手动验证为辅
-- 若未来重新启用 Ollama 候选能力，测试须覆盖「服务可达」与「服务不可达」两种路径
-- 完成功能必须更新 `feature_list.json` 的 evidence 字段
+拼接用合成序列验证正确性，用真机样本确认系统行为。若重新启用 Ollama，验收覆盖服务可达和不可达两种路径。
 
 ## 7. v2.x 后续方向
 

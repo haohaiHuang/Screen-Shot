@@ -47,9 +47,15 @@ on a clean Mac are tracked under V1-T04.
 swift run ScreenShot
 ```
 
-`./init.sh` is the standard verification entry point: it builds the package and runs
-all framework-free test runners. Because the package contains multiple executable
-targets, you must run `swift run ScreenShot` explicitly to launch the app.
+`./init.sh` builds the app with Apple Swift and runs the four test suites.
+Launch the app with `swift run ScreenShot`.
+
+For development, run `npm run check` with Node.js 22 or later. GitHub Actions uses
+the same command to validate task metadata, documentation links, Swift formatting,
+Swift 6 language mode, and SwiftUI design tokens before building and testing the app.
+The first check downloads SwiftSyntax. The npm scripts use Node's built-in modules,
+so `npm install` is unnecessary. Run `npm run format` to apply Swift formatting.
+Before releasing, run `npm run check:packaging` to test artifact rollback under injected failures.
 
 Build a Release `.app` with a stable app identity:
 
@@ -141,6 +147,7 @@ Tests/StitchingTests/        synthetic sequence tests and optional real-frame re
 - [M9 wrap-up tasks](docs/M9_TASKS.md): v0.8.0 productization order and acceptance (Chinese)
 - [v1.0 capability plan](docs/V1_PLAN.md): clean branch, task renumbering, candidate boundaries (Chinese)
 - [Architecture](docs/ARCHITECTURE.md): data flow, stitching algorithm, constraints (Chinese)
+- [UI consistency plan](docs/UI_IMPROVEMENT_PLAN.md) (Chinese)
 - [Changelog](CHANGELOG.md) (Chinese)
 
 ## Known Limitations
