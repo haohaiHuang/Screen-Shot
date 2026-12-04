@@ -6,10 +6,12 @@ struct WindowPickerView: View {
     @ObservedObject var catalog: WindowCatalog
     @Binding var selection: WindowInfo?
 
-    private let columns = [GridItem(.adaptive(minimum: 180), spacing: 16)]
+    private let columns = [
+        GridItem(.adaptive(minimum: UITokens.Picker.gridColumnMinimum), spacing: UITokens.Spacing.group)
+    ]
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: UITokens.Spacing.section) {
             HStack {
                 Text("选择要长截屏的窗口")
                     .font(.headline)
@@ -28,7 +30,7 @@ struct WindowPickerView: View {
             } else if let error = catalog.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.callout)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UITokens.Feedback.warning)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -46,7 +48,7 @@ struct WindowPickerView: View {
                     "没有可用窗口", systemImage: "macwindow.on.rectangle", description: Text("请确认其他应用有打开的窗口，然后点击刷新"))
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 16) {
+                    LazyVGrid(columns: columns, spacing: UITokens.Spacing.group) {
                         ForEach(catalog.windows) { window in
                             WindowCard(
                                 window: window,
@@ -56,20 +58,20 @@ struct WindowPickerView: View {
                             .onTapGesture { selection = window }
                         }
                     }
-                    .padding(4)
+                    .padding(UITokens.Picker.gridPadding)
                 }
             }
         }
     }
 
     private var permissionRequiredView: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: UITokens.Picker.permissionSpacing) {
             Label(
                 "需要屏幕录制权限才能读取并截取其他应用窗口。",
                 systemImage: "rectangle.inset.filled.and.person.filled"
             )
             .font(.callout)
-            .foregroundStyle(.orange)
+            .foregroundStyle(UITokens.Feedback.warning)
 
             Text(
                 catalog.hasRequestedPermission
@@ -82,7 +84,7 @@ struct WindowPickerView: View {
             if let error = catalog.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UITokens.Feedback.warning)
             }
             if let feedback = catalog.permissionFeedback {
                 Label(feedback, systemImage: "info.circle")
@@ -132,7 +134,7 @@ private struct WindowCard: View {
     let isSelected: Bool
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: UITokens.Picker.cardSpacing) {
             Group {
                 if let thumbnail {
                     Image(decorative: thumbnail, scale: 1.0)
@@ -140,13 +142,13 @@ private struct WindowCard: View {
                         .aspectRatio(contentMode: .fit)
                 } else {
                     Image(systemName: "macwindow")
-                        .font(.system(size: 32))
+                        .font(.system(size: UITokens.Picker.placeholderSize))
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(height: 110)
+            .frame(height: UITokens.Picker.thumbnailHeight)
 
-            VStack(spacing: 2) {
+            VStack(spacing: UITokens.Picker.metadataSpacing) {
                 Text(window.appName)
                     .font(.callout.bold())
                     .lineLimit(1)
@@ -156,12 +158,15 @@ private struct WindowCard: View {
                     .lineLimit(1)
             }
         }
-        .padding(10)
-        .glassEffect(isSelected ? .regular.tint(.accentColor.opacity(0.2)) : .regular, in: .rect(cornerRadius: 16))
+        .padding(UITokens.Picker.cardPadding)
+        .glassEffect(
+            isSelected ? .regular.tint(UITokens.Picker.selectionGlassTint) : .regular,
+            in: .rect(cornerRadius: UITokens.Picker.cardRadius)
+        )
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(.tint, lineWidth: 2)
+                RoundedRectangle(cornerRadius: UITokens.Picker.cardRadius)
+                    .strokeBorder(.tint, lineWidth: UITokens.Picker.selectionBorderWidth)
             }
         }
     }

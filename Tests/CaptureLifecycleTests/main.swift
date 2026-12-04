@@ -91,7 +91,7 @@ final class FakeCapture: CaptureFrameSource {
     let frames: FrameStream
 
     init() {
-        (frames, continuation) = FrameStream.makeStream(bufferingPolicy: .bufferingNewest(2))
+        (frames, continuation) = FrameCapture.makeFrameStream()
     }
 
     func start() async throws -> FrameStream {
@@ -285,9 +285,30 @@ func runCaptureSessionTests() async {
     check(skipSession.canExport, "跳过设置后首个有效帧可结束导出")
 
     let tall = makeImage(width: 160, height: 900, seed: 0x8899)
+    let letterboxed = InsetCanvasGeometry(
+        imageSize: CGSize(width: 840, height: 784), in: CGSize(width: 600, height: 392))
+    check(letterboxed.imageRect == CGRect(x: 90, y: 0, width: 420, height: 392), "横向留白不进入图片局部坐标")
+    let rightPoint = letterboxed.sourcePixel(at: CGPoint(x: 411, y: 196))
+    check(rightPoint.x == 822 && rightPoint.y == 392, "2× 右边界在图片局部点坐标按一次换算得到源像素")
+    let verticalLetterbox = InsetCanvasGeometry(
+        imageSize: CGSize(width: 840, height: 784), in: CGSize(width: 420, height: 500))
+    check(verticalLetterbox.imageRect == CGRect(x: 0, y: 54, width: 420, height: 392), "纵向留白居中布置活动图像")
     let first = crop(tall, offset: 0, height: 600)
     let second = crop(tall, offset: 55, height: 600)
     let third = crop(tall, offset: 110, height: 600)
+    let buffered = FrameCapture.makeFrameStream()
+    buffered.continuation.yield(CapturedFrame(image: first))
+    buffered.continuation.yield(CapturedFrame(image: second))
+    buffered.continuation.yield(CapturedFrame(image: third))
+    buffered.continuation.finish()
+    var bufferedIterator = buffered.stream.makeAsyncIterator()
+    let bufferedSecond = try? await bufferedIterator.next()
+    let bufferedThird = try? await bufferedIterator.next()
+    let exhaustedBuffer = try? await bufferedIterator.next()
+    check(
+        bufferedSecond?.image === second && bufferedThird?.image === third && exhaustedBuffer == nil,
+        "生产缓冲只保留最新两帧，并在关闭后按到达顺序排空"
+    )
     let orderedCapture = FakeCapture()
     orderedCapture.suspendsStop = true
     let orderedSession = StitchSession(appName: "Test", windowTitle: "Ordered", capture: orderedCapture)
@@ -339,6 +360,23 @@ func runCaptureSessionTests() async {
     } else {
         check(false, "结束后迟到帧不能改写结束原因或结果")
     }
+
+    let bufferedCancel = FakeCapture()
+    let cancelledSession = StitchSession(appName: "Test", windowTitle: "Buffered cancel", capture: bufferedCancel)
+    cancelledSession.beginCapture(bottom: 1, left: 1, right: 1)
+    let cancelledStart = Task { await cancelledSession.start() }
+    bufferedCancel.yield(CapturedFrame(image: first))
+    check(await waitUntil { cancelledSession.totalHeight == 599 }, "活跃取消夹具首帧已消费")
+    bufferedCancel.yield(CapturedFrame(image: second))
+    bufferedCancel.yield(CapturedFrame(image: third))
+    await cancelledSession.cancel()
+    await cancelledStart.value
+    check(
+        cancelledSession.state == .finished(.cancelled) && cancelledSession.totalHeight == 599
+            && cancelledSession.appendedCount == 0 && !cancelledSession.canExport,
+        "活跃取消丢弃缓冲帧且没有可导出结果"
+    )
+    check(bufferedCancel.closeCount == 1 && bufferedCancel.stopCount == 1, "活跃取消只关闭并停止流一次")
 
     let incompleteCapture = FakeCapture()
     let incompleteSession = StitchSession(appName: "Test", windowTitle: "Unverified tail", capture: incompleteCapture)

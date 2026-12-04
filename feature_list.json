@@ -3,8 +3,16 @@
   "baseline": "v1.0.0",
   "branch": "main",
   "plan": "docs/V1_0_1_PLAN.md",
-  "note": "V101-T* 为当前稳定性修复任务，按计划顺序和依赖推进。V1-T* 保留 v1.0 的历史状态与验收证据。状态枚举：not-started / in-progress / done / partial / deferred。可执行状态为 not-started 和 in-progress。界面一致性改善候选已完成规划，见 docs/UI_IMPROVEMENT_PLAN.md，实施与验收尚未开始。",
+  "activeTaskIds": ["CHECKS-T01"],
   "features": [
+    {
+      "id": "CHECKS-T01",
+      "name": "可执行的仓库规范与设计变量",
+      "description": "合并仓库验证入口、固定 Swift 格式与语言模式、迁移现有 UI 数值到设计变量并精简重复的代理说明。",
+      "dependencies": [],
+      "status": "in-progress",
+      "acceptance": "npm run check 通过，覆盖检查器反例、SwiftUI 设计变量和应用回归。三份界面审计文档保留原文。"
+    },
     {
       "id": "V1-T01",
       "name": "动态内容稳定截取",

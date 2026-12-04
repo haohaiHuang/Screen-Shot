@@ -1,0 +1,10 @@
+{
+  "name": "screen-shot-checks",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check": "bash scripts/check.sh",
+    "check:packaging": "bash scripts/test-package-app.sh",
+    "format": "bash scripts/swift-format.sh format"
+  }
+}

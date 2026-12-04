@@ -1,0 +1,53 @@
+import SwiftUI
+
+package enum UITokens {
+    package enum Window {
+        package static let defaultWidth: CGFloat = 720
+        package static let defaultHeight: CGFloat = 560
+        static let minimumWidth: CGFloat = 640
+        static let minimumHeight: CGFloat = 480
+        static let contentPadding: CGFloat = 20
+    }
+
+    enum Spacing {
+        static let section: CGFloat = 12
+        static let group: CGFloat = 16
+    }
+
+    enum Feedback {
+        static let warning: Color = .orange
+        static let capturing: Color = .green
+        static let warningGlassTint = warning.opacity(0.12)
+        static let warningRadius: CGFloat = 12
+        static let warningPadding: CGFloat = 10
+    }
+
+    enum Picker {
+        static let gridColumnMinimum: CGFloat = 180
+        static let gridPadding: CGFloat = 4
+        static let permissionSpacing: CGFloat = 10
+        static let cardSpacing: CGFloat = 8
+        static let metadataSpacing: CGFloat = 2
+        static let placeholderSize: CGFloat = 32
+        static let thumbnailHeight: CGFloat = 110
+        static let cardPadding: CGFloat = 10
+        static let cardRadius: CGFloat = 16
+        static let selectionBorderWidth: CGFloat = 2
+        static let selectionGlassTint = Color.accentColor.opacity(0.2)
+    }
+
+    enum Capture {
+        static let contentPadding: CGFloat = 20
+        static let saveProgressSpacing: CGFloat = 6
+    }
+
+    enum Canvas {
+        static let insetLabelSpacing: CGFloat = 20
+        static let grabDistance: CGFloat = 24
+        static let mask = Color.blue.opacity(0.25)
+        static let boundaryWidth: CGFloat = 2
+        static let boundary: Color = .white
+        static let boundaryShadow = Color.black.opacity(0.6)
+        static let boundaryShadowRadius: CGFloat = 2
+    }
+}

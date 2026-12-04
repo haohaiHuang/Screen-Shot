@@ -15,7 +15,7 @@ struct InsetSetupView: View {
     @State private var includeFixedRegions = true
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: UITokens.Spacing.section) {
             Text("框选固定区域")
                 .font(.headline)
             Text("拖拽画面四边的边界线，框出标题栏、底栏、侧栏等不随滚动移动的区域；不需要则直接跳过或开始。")
@@ -36,7 +36,7 @@ struct InsetSetupView: View {
                 )
             }
 
-            HStack(spacing: 20) {
+            HStack(spacing: UITokens.Canvas.insetLabelSpacing) {
                 Text("顶 \(topInset)")
                 Text("底 \(bottomInset)")
                 Text("左 \(leftInset)")
@@ -91,19 +91,17 @@ private struct InsetSelectionCanvas: View {
     private enum Edge { case top, bottom, left, right }
     @State private var activeEdge: Edge?
 
-    /// 边界线的可抓取范围（视图点）
-    private let grabThreshold: CGFloat = 24
     /// 活动区域最小尺寸（源像素）
     private let minActive = 20
 
     var body: some View {
         GeometryReader { geometry in
-            let rect = aspectFit(
+            let canvas = InsetCanvasGeometry(
                 imageSize: CGSize(width: image.width, height: image.height),
                 in: geometry.size
             )
-            // 视图点 / 源像素，唯一换算点
-            let scale = rect.width / max(CGFloat(image.width), 1)
+            let rect = canvas.imageRect
+            let scale = canvas.pointsPerPixel
             ZStack(alignment: .topLeading) {
                 Image(decorative: image, scale: 1)
                     .resizable()
@@ -116,7 +114,7 @@ private struct InsetSelectionCanvas: View {
             // position 之后视图占满容器，手势坐标系会变成容器坐标，
             // 横向 letterbox 时左/右边界判定线会落进留白里导致无法抓取
             .contentShape(Rectangle())
-            .gesture(dragGesture(scale: scale))
+            .gesture(dragGesture(canvas: canvas))
             .position(x: rect.midX, y: rect.midY)
         }
     }
@@ -131,19 +129,19 @@ private struct InsetSelectionCanvas: View {
         let l = CGFloat(left) * s
         let r = CGFloat(right) * s
         Rectangle()
-            .fill(.blue.opacity(0.25))
+            .fill(UITokens.Canvas.mask)
             .frame(width: w, height: t)
             .position(x: w / 2, y: t / 2)
         Rectangle()
-            .fill(.blue.opacity(0.25))
+            .fill(UITokens.Canvas.mask)
             .frame(width: w, height: b)
             .position(x: w / 2, y: h - b / 2)
         Rectangle()
-            .fill(.blue.opacity(0.25))
+            .fill(UITokens.Canvas.mask)
             .frame(width: l, height: max(h - t - b, 0))
             .position(x: l / 2, y: (t + h - b) / 2)
         Rectangle()
-            .fill(.blue.opacity(0.25))
+            .fill(UITokens.Canvas.mask)
             .frame(width: r, height: max(h - t - b, 0))
             .position(x: w - r / 2, y: (t + h - b) / 2)
     }
@@ -153,32 +151,31 @@ private struct InsetSelectionCanvas: View {
     private func boundaryLines(scale s: CGFloat) -> some View {
         let w = CGFloat(image.width) * s
         let h = CGFloat(image.height) * s
-        line(width: w, height: 2)
+        line(width: w, height: UITokens.Canvas.boundaryWidth)
             .position(x: w / 2, y: CGFloat(top) * s)
-        line(width: w, height: 2)
+        line(width: w, height: UITokens.Canvas.boundaryWidth)
             .position(x: w / 2, y: h - CGFloat(bottom) * s)
-        line(width: 2, height: h)
+        line(width: UITokens.Canvas.boundaryWidth, height: h)
             .position(x: CGFloat(left) * s, y: h / 2)
-        line(width: 2, height: h)
+        line(width: UITokens.Canvas.boundaryWidth, height: h)
             .position(x: w - CGFloat(right) * s, y: h / 2)
     }
 
     private func line(width: CGFloat, height: CGFloat) -> some View {
         Rectangle()
-            .fill(.white)
-            .shadow(color: .black.opacity(0.6), radius: 2)
+            .fill(UITokens.Canvas.boundary)
+            .shadow(color: UITokens.Canvas.boundaryShadow, radius: UITokens.Canvas.boundaryShadowRadius)
             .frame(width: width, height: height)
     }
 
-    private func dragGesture(scale s: CGFloat) -> some Gesture {
+    private func dragGesture(canvas: InsetCanvasGeometry) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if activeEdge == nil {
-                    activeEdge = nearestEdge(to: value.startLocation, scale: s)
+                    activeEdge = nearestEdge(to: value.startLocation, scale: canvas.pointsPerPixel)
                 }
                 guard let activeEdge else { return }
-                let x = Int((value.location.x / s).rounded())
-                let y = Int((value.location.y / s).rounded())
+                let (x, y) = canvas.sourcePixel(at: value.location)
                 switch activeEdge {
                 case .top:
                     top = max(0, min(y, image.height - bottom - minActive))
@@ -203,24 +200,40 @@ private struct InsetSelectionCanvas: View {
             (.left, abs(point.x - CGFloat(left) * s)),
             (.right, abs(point.x - (w - CGFloat(right) * s)))
         ]
-        if let best = candidates.min(by: { $0.1 < $1.1 }), best.1 <= grabThreshold {
+        if let best = candidates.min(by: { $0.1 < $1.1 }), best.1 <= UITokens.Canvas.grabDistance {
             return best.0
         }
         return nil
     }
+}
 
-    /// 代码计算的 aspect-fit 矩形：不依赖 Image 的实际布局反馈，
-    /// 从容器尺寸与图片像素尺寸直接推导，根除 letterbox 误判
-    private func aspectFit(imageSize: CGSize, in container: CGSize) -> CGRect {
+package struct InsetCanvasGeometry {
+    package let imageRect: CGRect
+    package let pointsPerPixel: CGFloat
+
+    package init(imageSize: CGSize, in container: CGSize) {
         guard imageSize.width > 0, imageSize.height > 0,
             container.width > 0, container.height > 0
-        else { return .zero }
+        else {
+            imageRect = .zero
+            pointsPerPixel = 0
+            return
+        }
         let scale = min(container.width / imageSize.width, container.height / imageSize.height)
         let size = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
-        return CGRect(
+        imageRect = CGRect(
             x: (container.width - size.width) / 2,
             y: (container.height - size.height) / 2,
             width: size.width, height: size.height
+        )
+        pointsPerPixel = imageRect.width / imageSize.width
+    }
+
+    package func sourcePixel(at imageLocalPoint: CGPoint) -> (x: Int, y: Int) {
+        guard pointsPerPixel > 0 else { return (0, 0) }
+        return (
+            Int((imageLocalPoint.x / pointsPerPixel).rounded()),
+            Int((imageLocalPoint.y / pointsPerPixel).rounded())
         )
     }
 }

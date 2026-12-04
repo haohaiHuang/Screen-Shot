@@ -29,7 +29,7 @@ struct CaptureSessionView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(20)
+        .padding(UITokens.Capture.contentPadding)
         .task { await session.start() }
         .onDisappear {
             Task { await session.cancel() }
@@ -37,7 +37,7 @@ struct CaptureSessionView: View {
     }
 
     private var captureContent: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: UITokens.Spacing.section) {
             HStack {
                 Label(
                     "\(session.appName) — \(session.windowTitle.isEmpty ? "（无标题）" : session.windowTitle)",
@@ -60,13 +60,13 @@ struct CaptureSessionView: View {
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.callout)
-                .foregroundStyle(.orange)
+                .foregroundStyle(UITokens.Feedback.warning)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .lineLimit(3)
-                .padding(10)
+                .padding(UITokens.Feedback.warningPadding)
                 .glassEffect(
-                    .regular.tint(.orange.opacity(0.12)),
-                    in: .rect(cornerRadius: 12)
+                    .regular.tint(UITokens.Feedback.warningGlassTint),
+                    in: .rect(cornerRadius: UITokens.Feedback.warningRadius)
                 )
             }
 
@@ -99,7 +99,7 @@ struct CaptureSessionView: View {
                             ? "xmark.circle.fill"
                             : "checkmark.circle.fill"
                     )
-                    .foregroundStyle(session.exportFeedbackIsFailure ? .orange : .secondary)
+                    .foregroundStyle(session.exportFeedbackIsFailure ? UITokens.Feedback.warning : .secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 }
@@ -124,7 +124,7 @@ struct CaptureSessionView: View {
                         Task { await session.save() }
                     } label: {
                         if session.isSaving {
-                            HStack(spacing: 6) {
+                            HStack(spacing: UITokens.Capture.saveProgressSpacing) {
                                 ProgressView()
                                     .controlSize(.small)
                                 Text("保存中…")
@@ -157,7 +157,7 @@ struct CaptureSessionView: View {
     }
 
     private var statusBar: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: UITokens.Spacing.group) {
             Label("\(session.totalHeight) px", systemImage: "arrow.down.to.line")
                 .help("当前长图高度")
             Label("\(session.appendedCount)", systemImage: "plus.rectangle.on.rectangle")
@@ -166,27 +166,27 @@ struct CaptureSessionView: View {
                 .help("丢弃帧数（未滚动/重复）")
             if session.lowConfidenceCount > 0 {
                 Label("\(session.lowConfidenceCount)", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UITokens.Feedback.warning)
                     .help("低置信度帧数（未追加）")
             }
             if session.verificationFailedCount > 0 {
                 Label("\(session.verificationFailedCount)", systemImage: "xmark.rectangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UITokens.Feedback.warning)
                     .help("重叠区校验失败帧数（疑似周期内容误匹配，未追加）")
             }
             if session.insufficientOverlapCount > 0 {
                 Label("\(session.insufficientOverlapCount)", systemImage: "arrow.down.circle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UITokens.Feedback.warning)
                     .help("滚动过快导致重叠不足的帧数（未追加）")
             }
             if session.unexpectedMotionCount > 0 {
                 Label("\(session.unexpectedMotionCount)", systemImage: "arrow.up.circle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UITokens.Feedback.warning)
                     .help("异常反向位移帧数（可能是向上滚动、快速滚动或动态内容干扰）")
             }
             if session.unstableContentCount > 0 {
                 Label("\(session.unstableContentCount)", systemImage: "play.rectangle.on.rectangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UITokens.Feedback.warning)
                     .help("动态内容占比过高的帧数（视频/GIF/大面积动画，未追加，画面稳定后自动恢复）")
             }
             Spacer()
@@ -195,7 +195,7 @@ struct CaptureSessionView: View {
                     .foregroundStyle(.secondary)
             }
             Text(session.state.statusText)
-                .foregroundStyle(session.state == .capturing ? .green : .secondary)
+                .foregroundStyle(session.state == .capturing ? UITokens.Feedback.capturing : .secondary)
         }
         .font(.caption)
         .monospacedDigit()

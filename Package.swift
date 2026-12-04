@@ -53,5 +53,6 @@ let package = Package(
             dependencies: ["CapturePermission"],
             path: "Tests/CapturePermissionTests"
         )
-    ]
+    ],
+    swiftLanguageModes: [.v6]
 )

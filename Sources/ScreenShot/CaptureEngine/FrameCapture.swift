@@ -28,7 +28,7 @@ package protocol CaptureFrameSource {
 package final class FrameCapture: NSObject, CaptureFrameSource {
     package typealias FrameStream = AsyncThrowingStream<CapturedFrame, any Error>
 
-    private nonisolated let frames = FrameStream.makeStream(bufferingPolicy: .bufferingNewest(2))
+    private nonisolated let frames = FrameCapture.makeFrameStream()
     private var hasStarted = false
     private var stream: SCStream?
     private let outputQueue = DispatchQueue(label: "screenshot.framecapture")
@@ -39,7 +39,11 @@ package final class FrameCapture: NSObject, CaptureFrameSource {
         self.window = window
     }
 
-    /// 开始捕获；返回帧流（约 10fps）。只保留最新两帧，处理短暂落后时不无限积压。
+    package nonisolated static func makeFrameStream() -> (stream: FrameStream, continuation: FrameStream.Continuation) {
+        FrameStream.makeStream(bufferingPolicy: .bufferingNewest(2))
+    }
+
+    /// 从 ScreenCaptureKit 启动采集，向会话提供有界帧流。
     package func start() async throws -> FrameStream {
         guard !hasStarted else {
             throw CocoaError(.featureUnsupported)

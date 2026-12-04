@@ -20,8 +20,8 @@ package struct ContentView: View {
                 pickerView
             }
         }
-        .padding(20)
-        .frame(minWidth: 640, minHeight: 480)
+        .padding(UITokens.Window.contentPadding)
+        .frame(minWidth: UITokens.Window.minimumWidth, minHeight: UITokens.Window.minimumHeight)
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
             Task { await catalog.refresh() }
@@ -33,7 +33,7 @@ package struct ContentView: View {
     }
 
     private var pickerView: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: UITokens.Spacing.group) {
             WindowPickerView(catalog: catalog, selection: $selection)
 
             HStack {

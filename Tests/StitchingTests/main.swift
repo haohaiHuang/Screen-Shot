@@ -151,7 +151,7 @@ func makePeriodicCards(width: Int, period: Int, periods: Int) -> CGImage {
 // MARK: - 测试
 
 print("--- 连续拼接质量告警 ---")
-var quality = StitchQualityTracker(warningThreshold: 3)
+var quality = StitchQualityTracker()
 quality.record(.lowConfidence(dy: 80, confidence: 0.2))
 quality.record(.verificationFailed(dy: 90))
 check(quality.consecutiveFailureCount == 2, "阈值前累计连续质量失败")
@@ -1789,10 +1789,10 @@ do {
         var bytes = [UInt8]()
         bytes.reserveCapacity(bpr * manualFrameH)
         for y in 0..<manualFrameH {
-            for x in 0..<manualSideW {
+            for _ in 0..<manualSideW {
                 bytes.append(contentsOf: [80, 80, 80, 255])
             }
-            for x in manualSideW..<manualFrameW {
+            for _ in manualSideW..<manualFrameW {
                 let absY = y + offset
                 let r = UInt8(clamping: Int(50.0 + 150.0 * Double(absY % 200) / 200.0))
                 let g = UInt8(clamping: Int(100.0 + 100.0 * Double(absY % 200) / 200.0))
@@ -1802,14 +1802,6 @@ do {
         }
         return imageFromBytes(bytes, width: manualFrameW, height: manualFrameH)
     }
-    // 无手动指定：自动检测可能失败（侧栏宽度变化）
-    let autoStitcher = VisionStitcher()
-    autoStitcher.bottomSafetyInset = 0
-    for offset in [0, 100, 200, 300] {
-        _ = try autoStitcher.appendFrame(manualSidebarFrame(offset))
-    }
-    let autoImage = autoStitcher.stitchedImage()
-    // 有手动指定：用户指定 left inset = 80
     let manualStitcher = VisionStitcher()
     manualStitcher.bottomSafetyInset = 0
     manualStitcher.cropsStaticSides = false
@@ -1921,6 +1913,8 @@ do {
     let fxTop = 50
     let fxBottom = 40
     let fxLeft = 60
+    let fxRight = 32
+    let rightDetail: [UInt8] = [12, 175, 150, 255]
     func fixedFrame(_ offset: Int) -> CGImage {
         var bytes = [UInt8]()
         bytes.reserveCapacity(fxW * 4 * fxH)
@@ -1937,6 +1931,12 @@ do {
                     bytes.append(contentsOf: [140, 60, 60, 255])
                 } else if x < fxLeft {
                     bytes.append(contentsOf: [80, 80, 80, 255])
+                } else if x >= fxW - fxRight {
+                    if (fxW - 16..<fxW - 8).contains(x) && (fxTop + 20..<fxTop + 24).contains(y) {
+                        bytes.append(contentsOf: rightDetail)
+                    } else {
+                        bytes.append(contentsOf: [12, 83, 20, 255])
+                    }
                 } else {
                     bytes.append(contentsOf: [cr, cg, cb, 255])
                 }
@@ -1948,25 +1948,20 @@ do {
         let s = VisionStitcher()
         s.bottomSafetyInset = 0
         s.cropsStaticSides = false
-        s.userDefinedInsets = VisionStitcher.UserInsets(top: fxTop, bottom: fxBottom, left: fxLeft)
+        s.userDefinedInsets = VisionStitcher.UserInsets(top: fxTop, bottom: fxBottom, left: fxLeft, right: fxRight)
         s.includeFixedRegions = include
         for offset in [0, 100, 200, 300] {
             _ = try s.appendFrame(fixedFrame(offset))
         }
         return s.stitchedImage()
     }
-    func columnColor(_ image: CGImage, x: Int, y: Int) -> (UInt8, UInt8, UInt8) {
-        let px = topDownRows(image)
-        let off = (y * image.width + x) * 4
-        return (px[off], px[off + 1], px[off + 2])
-    }
     let excImg = try runFixed(include: false)
     let incImg = try runFixed(include: true)
     if let excImg {
         check(
-            excImg.width == fxW - fxLeft,
+            excImg.width == fxW - fxLeft - fxRight,
             "不包含固定区域时输出活动区域宽度",
-            "width=\(excImg.width), expected=\(fxW - fxLeft)"
+            "width=\(excImg.width), expected=\(fxW - fxLeft - fxRight)"
         )
         let px = topDownRows(excImg)
         var barPx = 0
@@ -1977,6 +1972,8 @@ do {
             if (r == 60 && g == 60 && b == 140)
                 || (r == 140 && g == 60 && b == 60)
                 || (r == 80 && g == 80 && b == 80)
+                || (r == 12 && g == 83 && b == 20)
+                || (r == rightDetail[0] && g == rightDetail[1] && b == rightDetail[2])
             {
                 barPx += 1
             }
@@ -1986,6 +1983,11 @@ do {
         check(false, "不包含模式未产出图像")
     }
     if let incImg, let excImg {
+        let pixels = topDownRows(incImg)
+        func columnColor(x: Int, y: Int) -> (UInt8, UInt8, UInt8) {
+            let off = (y * incImg.width + x) * 4
+            return (pixels[off], pixels[off + 1], pixels[off + 2])
+        }
         check(
             incImg.width == fxW,
             "包含固定区域时恢复完整宽度",
@@ -1999,23 +2001,39 @@ do {
         var topRows = 0
         var bottomRows = 0
         for y in 0..<incImg.height {
-            let c = columnColor(incImg, x: fxLeft + 30, y: y)
+            let c = columnColor(x: fxLeft + 30, y: y)
             if c == (60, 60, 140) { topRows += 1 }
             if c == (140, 60, 60) { bottomRows += 1 }
         }
         check(topRows == fxTop, "包含时顶栏只出现一次", "topRows=\(topRows)")
         check(bottomRows == fxBottom, "包含时底栏只出现一次", "bottomRows=\(bottomRows)")
         let topIsBar = (0..<fxTop).allSatisfy {
-            columnColor(incImg, x: fxLeft + 30, y: $0) == (60, 60, 140)
+            columnColor(x: fxLeft + 30, y: $0) == (60, 60, 140)
         }
         let bottomIsBar = (incImg.height - fxBottom..<incImg.height).allSatisfy {
-            columnColor(incImg, x: fxLeft + 30, y: $0) == (140, 60, 60)
+            columnColor(x: fxLeft + 30, y: $0) == (140, 60, 60)
         }
         check(topIsBar && bottomIsBar, "包含时顶栏/底栏位于长图两端", "")
         check(
-            columnColor(incImg, x: 10, y: fxTop + 10) == (80, 80, 80),
+            columnColor(x: 10, y: fxTop + 10) == (80, 80, 80),
             "包含时侧栏拼入一次（顶栏下方即为侧栏）",
-            "pixel=\(columnColor(incImg, x: 10, y: fxTop + 10))"
+            "pixel=\(columnColor(x: 10, y: fxTop + 10))"
+        )
+        check(
+            columnColor(x: fxW - fxRight, y: fxTop + 10) == (12, 83, 20)
+                && columnColor(x: fxW - fxRight - 1, y: fxTop + 10) != (12, 83, 20),
+            "包含时右栏从原窗口的右侧源坐标开始",
+            ""
+        )
+        let rightDetailCount = stride(from: 0, to: pixels.count, by: 4).count { index in
+            pixels[index] == rightDetail[0] && pixels[index + 1] == rightDetail[1]
+                && pixels[index + 2] == rightDetail[2]
+        }
+        check(
+            columnColor(x: fxW - 16, y: fxTop + 20) == (rightDetail[0], rightDetail[1], rightDetail[2])
+                && rightDetailCount == 32,
+            "右栏标记保留在原位置且只出现一次",
+            "标记像素=\(rightDetailCount)"
         )
     } else {
         check(false, "包含模式未产出图像")
