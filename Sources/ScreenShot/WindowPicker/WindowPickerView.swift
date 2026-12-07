@@ -28,11 +28,6 @@ struct WindowPickerView: View {
 
             if catalog.permissionState == .denied {
                 permissionRequiredView
-            } else if let error = catalog.errorMessage {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .foregroundStyle(UITokens.Feedback.warning)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if catalog.isLoading || catalog.permissionState == .checking {
@@ -44,10 +39,23 @@ struct WindowPickerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if catalog.permissionState == .denied {
                 Spacer()
-            } else if catalog.windows.isEmpty && catalog.errorMessage == nil {
+            } else if case .enumerationFailed(let reason) = catalog.issue {
+                ViewThatFits(in: .vertical) {
+                    directoryFailure(reason)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ScrollView { directoryFailure(reason) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else if catalog.windows.isEmpty {
                 ContentUnavailableView(
-                    "没有可用窗口", systemImage: "macwindow.on.rectangle", description: Text("请确认其他应用有打开的窗口，然后点击刷新"))
+                    "没有可用窗口", systemImage: "macwindow.on.rectangle",
+                    description: Text("请打开要截取的应用窗口，再点右上角「刷新」。")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                if case .thumbnailCaptureFailed = catalog.issue {
+                    StatusMessageRow(.warning, "缩略图暂不可用", "窗口列表已读取。可以继续选择窗口，或点右上角「刷新」重试。")
+                }
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: UITokens.Spacing.group) {
                         ForEach(catalog.windows) { window in
@@ -62,6 +70,13 @@ struct WindowPickerView: View {
                     .padding(UITokens.Picker.gridPadding)
                 }
             }
+        }
+    }
+
+    private func directoryFailure(_ reason: String) -> some View {
+        VStack(alignment: .leading, spacing: UITokens.Spacing.section) {
+            StatusMessageRow(.error, "无法读取窗口列表", reason)
+            StatusMessageRow(.information, "点右上角「刷新」重试")
         }
     }
 
@@ -112,34 +127,18 @@ struct WindowPickerView: View {
 
     private var permissionDetails: some View {
         VStack(alignment: .leading, spacing: UITokens.Picker.permissionSpacing) {
-            Label {
-                Text("需要屏幕录制权限才能读取并截取其他应用窗口。")
-            } icon: {
-                Image(systemName: "rectangle.inset.filled.and.person.filled")
-                    .foregroundStyle(UITokens.Feedback.warning)
-            }
-            .font(.callout)
-
-            Text(
+            StatusMessageRow(
+                .warning,
+                "未获得屏幕录制权限",
                 catalog.hasRequestedPermission
-                    ? "请在系统设置中允许本应用，然后点击“退出并重新打开”使权限生效。"
-                    : "首次使用可点击“请求权限”。如果系统不再弹出提示，请前往系统设置开启。"
+                    ? "请在系统设置中允许本应用访问屏幕录制，然后退出并重新打开。"
+                    : "需要屏幕录制权限才能读取并截取其他应用窗口。首次使用可点「请求权限」。"
             )
-            .font(.caption)
-
-            if let error = catalog.errorMessage {
-                Label {
-                    Text(error)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(UITokens.Feedback.warning)
-                }
-                .font(.caption)
+            if case .relaunchFailed(let detail) = catalog.issue {
+                StatusMessageRow(.error, "重新打开失败", detail)
             }
             if let feedback = catalog.permissionFeedback {
-                Label(feedback, systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                StatusMessageRow(.information, "权限检查结果", feedback)
             }
         }
         .foregroundStyle(.primary)

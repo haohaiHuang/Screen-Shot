@@ -48,29 +48,13 @@ package final class StitchSession: ObservableObject {
     private var qualityTracker = StitchQualityTracker()
     /// 结束后缓存的全分辨率长图
     private var finalImage: CGImage?
-    private var tailIncomplete = false
+    package private(set) var tailIncomplete = false
 
     package var totalHeight: Int { finalImage?.height ?? stitcher.usedHeight }
+    var maximumHeight: Int { stitcher.maxTotalHeight }
     var sourceWidth: Int { stitcher.sourceWidth }
     package var canExport: Bool { state.canExport && finalImage != nil }
     var isSaving: Bool { exportOperation.isSaving }
-    var exportMessage: String? { exportOperation.feedback?.message }
-    var exportFeedbackIsFailure: Bool { exportOperation.feedback?.isFailure == true }
-    package var stateMessage: String? {
-        switch state {
-        case .finished(.heightLimit):
-            let limit = stitcher.maxTotalHeight.formatted()
-            let message =
-                totalHeight < stitcher.maxTotalHeight
-                ? "下一段放入后会超过 \(limit) px 长图高度上限，已结束捕获，可导出当前结果。"
-                : "已达到 \(limit) px 长图高度上限，可导出当前结果。"
-            return tailIncomplete ? message + "末尾可能不完整。" : message
-        case .finished(.user) where tailIncomplete:
-            return "末尾可能不完整，已保留可确认的正文。"
-        default:
-            return nil
-        }
-    }
 
     /// 设置用户手动指定的固定栏边界（像素）。nil 表示清除，回退到自动检测。
     func setUserInsets(top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0) {

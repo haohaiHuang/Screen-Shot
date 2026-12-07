@@ -20,6 +20,26 @@ package enum UITokens {
         static let warningGlassTint = warning.opacity(0.12)
         static let warningRadius: CGFloat = 12
         static let warningPadding: CGFloat = 10
+        static let iconSpacing: CGFloat = 8
+        static let detailSpacing: CGFloat = 2
+        static let scrollHintSpacing: CGFloat = 4
+
+        static let informationIcon = (
+            light: Color(red: 0.13, green: 0.36, blue: 0.66),
+            dark: Color(red: 0.49, green: 0.71, blue: 1)
+        )
+        static let warningIcon = (
+            light: Color(red: 0.55, green: 0.30, blue: 0.06),
+            dark: Color(red: 1, green: 0.72, blue: 0.30)
+        )
+        static let errorIcon = (
+            light: Color(red: 0.70, green: 0.18, blue: 0.17),
+            dark: Color(red: 1, green: 0.59, blue: 0.58)
+        )
+        static let successIcon = (
+            light: Color(red: 0.13, green: 0.44, blue: 0.23),
+            dark: Color(red: 0.45, green: 0.84, blue: 0.59)
+        )
     }
 
     enum Picker {

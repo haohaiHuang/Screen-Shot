@@ -5,6 +5,7 @@ import SwiftUI
 struct CaptureSessionView: View {
     @StateObject private var session: StitchSession
     @State private var isLeaving = false
+    @Environment(\.colorScheme) private var appearance
     let onBack: () async -> Void
     private var windowTitle: String { session.windowTitle.isEmpty ? "（无标题）" : session.windowTitle }
 
@@ -45,17 +46,16 @@ struct CaptureSessionView: View {
 
             statusBar
 
-            if let warning = session.qualityWarning {
-                Label(
-                    session.state == .capturing
-                        ? "\(warning.message)（连续 \(session.consecutiveQualityFailureCount) 帧）"
-                        : "\(warning.message) 当前结果可能不完整，建议重新截取。",
-                    systemImage: "exclamationmark.triangle.fill"
+            if session.qualityWarning != nil {
+                StatusMessageRow(
+                    .warning,
+                    session.state.canExport
+                        ? "拼接质量告警尚未恢复"
+                        : "拼接质量告警 · 连续 \(session.consecutiveQualityFailureCount) 帧",
+                    session.state.canExport
+                        ? "当前结果可能不完整。需要完整内容时，返回选窗后重新截取。"
+                        : "请放慢滚动；如果页面包含视频、GIF 或动画，请暂停后继续。"
                 )
-                .font(.callout)
-                .foregroundStyle(UITokens.Feedback.warning)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .lineLimit(3)
                 .padding(UITokens.Feedback.warningPadding)
                 .glassEffect(
                     .regular.tint(UITokens.Feedback.warningGlassTint),
@@ -80,7 +80,9 @@ struct CaptureSessionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if !session.isAwaitingSetup {
-                if session.stateMessage != nil || session.exportMessage != nil {
+                if session.state == .finished(.heightLimit) || session.tailIncomplete
+                    || session.exportOperation.feedback != nil
+                {
                     FitFeedbackHeight {
                         resultFeedback.fixedSize(horizontal: false, vertical: true)
                             .hidden()
@@ -89,7 +91,12 @@ struct CaptureSessionView: View {
                     .overlay(alignment: .topLeading) {
                         ViewThatFits(in: .vertical) {
                             resultFeedback.fixedSize(horizontal: false, vertical: true)
-                            ScrollView { resultFeedback }
+                            VStack(alignment: .leading, spacing: UITokens.Feedback.scrollHintSpacing) {
+                                Text("滚动查看完整反馈")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                ScrollView { resultFeedback }
+                            }
                         }
                     }
                 }
@@ -100,19 +107,27 @@ struct CaptureSessionView: View {
 
     private var resultFeedback: some View {
         VStack(alignment: .leading, spacing: UITokens.Spacing.section) {
-            if let message = session.stateMessage {
-                Label {
-                    Text(message)
-                } icon: {
-                    Image(systemName: "info.circle").foregroundStyle(.secondary)
-                }
+            if session.state == .finished(.heightLimit) {
+                let limit = session.maximumHeight.formatted()
+                StatusMessageRow(
+                    .information, "已因高度上限结束",
+                    session.totalHeight < session.maximumHeight
+                        ? "继续追加会超过 \(limit) px。可导出当前结果。"
+                        : "已达到 \(limit) px。可导出当前结果。")
             }
-            if let message = session.exportMessage {
-                Label {
-                    Text(message)
-                } icon: {
-                    Image(systemName: session.exportFeedbackIsFailure ? "xmark.circle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(session.exportFeedbackIsFailure ? UITokens.Feedback.warning : .secondary)
+            if session.tailIncomplete {
+                StatusMessageRow(.warning, "末尾可能不完整", "已保留可确认的正文。")
+            }
+            if let feedback = session.exportOperation.feedback {
+                switch feedback {
+                case .saved(let name, let width, let height):
+                    StatusMessageRow(.success, "已保存 PNG · \(width) × \(height) px", name)
+                case .copied(let width, let height):
+                    StatusMessageRow(.success, "已复制到剪贴板 · \(width) × \(height) px")
+                case .saveFailure(let reason):
+                    StatusMessageRow(.error, "保存失败", reason)
+                case .copyFailure(let reason):
+                    StatusMessageRow(.error, "复制失败", reason)
                 }
             }
         }
@@ -155,7 +170,14 @@ struct CaptureSessionView: View {
     }
 
     private var failureTitle: some View {
-        Label("捕获失败", systemImage: "exclamationmark.triangle.fill")
+        Label {
+            Text("捕获失败")
+                .accessibilityLabel("错误。捕获失败")
+        } icon: {
+            Image(systemName: StatusMessageSeverity.error.symbol)
+                .foregroundStyle(StatusMessageSeverity.error.color(in: appearance))
+                .accessibilityHidden(true)
+        }
     }
 
     private var failureRecovery: some View {

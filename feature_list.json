@@ -230,9 +230,10 @@
       "dependencies": [
         "UI-T02"
       ],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/UI_IMPROVEMENT_SPEC.md#ui-s03",
-      "acceptance": "按 UI-S03 核对长文件名、错误和结果提示可读，保存中禁用导出，取消保留反馈，失败可重试，验证原生文件名编辑、覆盖及实际写入。"
+      "acceptance": "按 UI-S03 核对长文件名、错误和结果提示可读，保存中禁用导出，取消保留反馈，失败可重试，验证原生文件名编辑、覆盖及实际写入。",
+      "evidence": "2026-12-07 用户确认 UI-T03-r1（designs/ui-t03/UI-T03-r1.html），交付文档 docs/ui-design/UI-T03.md，基线 main 46b9293。实施前后 npm run check 退出 0，418 项应用断言通过。Apple M4、macOS 26.7.4（25G424）、1×，720×560 与 640×480 pt 下 UI-S03 必验项通过。真实帧流及原生保存面板验证长文件名键入、双导出门控、取消保留复制反馈、新建、覆盖、写入失败保留旧文件及同目标重试。两档实际 PNG 均为 420×1216 px，完整解码并与剪贴板逐像素一致。88 组浅深受控原生状态覆盖权限/目录分支、告警阈值与恢复、结束留存、高度及末尾双提示和长文本滚动。截图见 designs/ui-t03/UI-T03-r1-native-verification.webp、UI-T03-r1-controlled-picker.webp 和 UI-T03-r1-controlled-capture.webp。实际权限撤销及重授、VoiceOver 播报和辅助外观留待 UI-S08。"
     },
     {
       "id": "UI-T04",

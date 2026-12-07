@@ -392,10 +392,8 @@ func runCaptureSessionTests() async {
     check(
         incompleteSession.canExport && incompleteSession.preview.map(imageBytes) == imageBytes(expectedVerified),
         "T05 证据不足时仍可导出逐像素一致的已验证正文")
-    check(
-        incompleteSession.stateMessage?.contains("末尾可能不完整") == true,
-        "T05 结束后提示末尾可能不完整")
-    check(orderedSession.stateMessage == nil, "T05 手动底栏跳过自动补回及提示")
+    check(incompleteSession.tailIncomplete, "T05 结束后报告末尾可能不完整")
+    check(!orderedSession.tailIncomplete, "T05 手动底栏跳过自动补回及提示")
 
     let limitCapture = FakeCapture()
     limitCapture.suspendsStop = true
