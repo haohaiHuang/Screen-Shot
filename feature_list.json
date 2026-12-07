@@ -243,9 +243,10 @@
       "dependencies": [
         "UI-T02"
       ],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/UI_IMPROVEMENT_SPEC.md#ui-s04",
-      "acceptance": "按 UI-S04 在最小窗口核对 8 个计数或尺寸指标与阶段信息，VoiceOver 可读名称及数值，实时更新保持焦点。"
+      "acceptance": "按用户调整后的 UI-S04 范围在两档窗口核对可见名称、数值和单位，最小窗口可完整查看 8 个计数或尺寸指标、置信度及阶段，实时更新保持键盘焦点。",
+      "evidence": "2026-12-07 用户确认 UI-T04-r1（designs/ui-t04/UI-T04-r1.html），后取消旁白相关实现及专项验收。交付文档 docs/ui-design/UI-T04.md，基线 main 6701ec8。开工及最终实施的 npm run check 均退出 0，418 项应用断言通过。Apple M4、macOS 26.7.4（25G424）、1×，720×560 和 640×480 pt 浅色实测通过真实首帧、确认或跳过、滚动与结束，两档均从 392 px 增至 1,216 px 并追加 16 段，滚动前后结束控件保留键盘焦点。28 组浅深受控原生状态复验可见名称、单位与门控，以及长标题、高位数、八项指标、置信度和阶段同现。最小窗口将动态内容整项换行，反馈和页脚完整可见。另在两档通过受控实时更新时的键盘焦点检查。证据见 designs/ui-t04/UI-T04-r1-native-verification.webp 和 designs/ui-t04/UI-T04-r1-controlled-verification.webp。"
     },
     {
       "id": "UI-T05",

@@ -60,6 +60,9 @@ package enum UITokens {
         static let resultFeedbackMaxHeight: CGFloat = 96
         static let failureDetailWidth: CGFloat = 350
         static let saveProgressSpacing: CGFloat = 6
+        static let statisticDetailSpacing: CGFloat = 4
+        static let statisticLineSpacing: CGFloat = 5
+        static let statisticLabelOpacity = 0.82
     }
 
     enum Canvas {
