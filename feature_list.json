@@ -217,9 +217,10 @@
       "dependencies": [
         "UI-T01"
       ],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/UI_IMPROVEMENT_SPEC.md#ui-s02",
-      "acceptance": "按 UI-S02 在 720×560 和 640×480 pt 核对边线、预览比例与滚动、按钮可操作性和长错误文案。"
+      "acceptance": "按 UI-S02 在 720×560 和 640×480 pt 核对边线、预览比例与滚动、按钮可操作性和长错误文案。",
+      "evidence": "2026-12-07，用户明确确认 UI-T02-r1（designs/ui-t02/UI-T02-r1.html），交付文档 docs/ui-design/UI-T02.md。基线 main 2622b9b。实施前后 npm run check 退出 0，四套应用回归共 418 项。macOS 26.7.4（25G424）、1×，720×560 和 640×480 pt 下五页 UI-S02 通过。统一 20 pt 外壳、内容边线和页脚位置，实测工具文字对齐及长标题 AX 全文。真实窗口通过选窗、框选、捕获与结果等比滚动、保存中门控、长文件名和尺寸、取消保留反馈、PNG 与剪贴板逐像素一致及缩放失败后的居中恢复。52 组受控原生状态补测首帧和结束门控、权限分支、超长错误滚动至末尾与独立页脚。证据见 designs/ui-t02/UI-T02-r1-verification.webp 和 designs/ui-t02/UI-T02-r1-edge-cases.webp。权限撤销及重授、VoiceOver 实际播报及辅助功能外观留 UI-S08。"
     },
     {
       "id": "UI-T03",

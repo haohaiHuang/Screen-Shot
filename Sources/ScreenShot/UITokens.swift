@@ -37,7 +37,8 @@ package enum UITokens {
     }
 
     enum Capture {
-        static let contentPadding: CGFloat = 20
+        static let resultFeedbackMaxHeight: CGFloat = 96
+        static let failureDetailWidth: CGFloat = 350
         static let saveProgressSpacing: CGFloat = 6
     }
 

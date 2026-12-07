@@ -38,12 +38,14 @@ package struct ContentView: View {
 
             ActionBar {
                 if let selection {
+                    let title = selection.title.isEmpty ? "（无标题）" : selection.title
                     Label(
-                        "已选：\(selection.appName) — \(selection.title.isEmpty ? "（无标题）" : selection.title)",
+                        "已选：\(selection.appName) — \(title)",
                         systemImage: "checkmark.circle.fill"
                     )
                     .foregroundStyle(.tint)
                     .lineLimit(1)
+                    .help(title)
                 } else {
                     Text("未选择窗口")
                         .foregroundStyle(.secondary)

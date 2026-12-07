@@ -12,7 +12,7 @@ struct WindowPickerView: View {
 
     var body: some View {
         VStack(spacing: UITokens.Spacing.section) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 Text("选择要长截屏的窗口")
                     .font(.headline)
                 Spacer()
@@ -67,30 +67,11 @@ struct WindowPickerView: View {
 
     private var permissionRequiredView: some View {
         VStack(alignment: .leading, spacing: UITokens.Picker.permissionSpacing) {
-            Label(
-                "需要屏幕录制权限才能读取并截取其他应用窗口。",
-                systemImage: "rectangle.inset.filled.and.person.filled"
-            )
-            .font(.callout)
-            .foregroundStyle(UITokens.Feedback.warning)
-
-            Text(
-                catalog.hasRequestedPermission
-                    ? "请在系统设置中允许本应用，然后点击“退出并重新打开”使权限生效。"
-                    : "首次使用可点击“请求权限”。如果系统不再弹出提示，请前往系统设置开启。"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            if let error = catalog.errorMessage {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(UITokens.Feedback.warning)
-            }
-            if let feedback = catalog.permissionFeedback {
-                Label(feedback, systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            ViewThatFits(in: .vertical) {
+                permissionDetails.fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    permissionDetails
+                }
             }
 
             HStack(spacing: UITokens.Spacing.section) {
@@ -128,6 +109,42 @@ struct WindowPickerView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private var permissionDetails: some View {
+        VStack(alignment: .leading, spacing: UITokens.Picker.permissionSpacing) {
+            Label {
+                Text("需要屏幕录制权限才能读取并截取其他应用窗口。")
+            } icon: {
+                Image(systemName: "rectangle.inset.filled.and.person.filled")
+                    .foregroundStyle(UITokens.Feedback.warning)
+            }
+            .font(.callout)
+
+            Text(
+                catalog.hasRequestedPermission
+                    ? "请在系统设置中允许本应用，然后点击“退出并重新打开”使权限生效。"
+                    : "首次使用可点击“请求权限”。如果系统不再弹出提示，请前往系统设置开启。"
+            )
+            .font(.caption)
+
+            if let error = catalog.errorMessage {
+                Label {
+                    Text(error)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(UITokens.Feedback.warning)
+                }
+                .font(.caption)
+            }
+            if let feedback = catalog.permissionFeedback {
+                Label(feedback, systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .foregroundStyle(.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 private struct WindowCard: View {
@@ -136,6 +153,7 @@ private struct WindowCard: View {
     let isSelected: Bool
 
     var body: some View {
+        let title = window.title.isEmpty ? "（无标题）" : window.title
         VStack(spacing: UITokens.Picker.cardSpacing) {
             Group {
                 if let thumbnail {
@@ -154,7 +172,7 @@ private struct WindowCard: View {
                 Text(window.appName)
                     .font(.callout.bold())
                     .lineLimit(1)
-                Text(window.title.isEmpty ? "（无标题）" : window.title)
+                Text(title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -171,5 +189,6 @@ private struct WindowCard: View {
                     .strokeBorder(.tint, lineWidth: UITokens.Picker.selectionBorderWidth)
             }
         }
+        .help(title)
     }
 }

@@ -6,6 +6,7 @@ struct CaptureSessionView: View {
     @StateObject private var session: StitchSession
     @State private var isLeaving = false
     let onBack: () async -> Void
+    private var windowTitle: String { session.windowTitle.isEmpty ? "（无标题）" : session.windowTitle }
 
     init(window: WindowInfo, onBack: @escaping () async -> Void) {
         _session = StateObject(wrappedValue: StitchSession(window: window))
@@ -15,22 +16,12 @@ struct CaptureSessionView: View {
     var body: some View {
         Group {
             if case .failed(let failure) = session.state {
-                ContentUnavailableView {
-                    Label("捕获失败", systemImage: "exclamationmark.triangle.fill")
-                } description: {
-                    Text(failure.message)
-                } actions: {
-                    Button("返回", action: goBack)
-                        .buttonStyle(.glass)
-                        .controlSize(.large)
-                        .disabled(isLeaving)
-                }
+                failureView(failure.message)
             } else {
                 captureContent
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(UITokens.Capture.contentPadding)
         .task { await session.start() }
         .onDisappear {
             Task { await session.cancel() }
@@ -41,10 +32,11 @@ struct CaptureSessionView: View {
         VStack(spacing: UITokens.Spacing.section) {
             HStack {
                 Label(
-                    "\(session.appName) — \(session.windowTitle.isEmpty ? "（无标题）" : session.windowTitle)",
+                    "\(session.appName) — \(windowTitle)",
                     systemImage: "macwindow"
                 )
                 .lineLimit(1)
+                .help(windowTitle)
                 Spacer()
                 Text(session.engineName)
                     .foregroundStyle(.tint)
@@ -88,9 +80,89 @@ struct CaptureSessionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if !session.isAwaitingSetup {
+                if session.stateMessage != nil || session.exportMessage != nil {
+                    FitFeedbackHeight {
+                        resultFeedback.fixedSize(horizontal: false, vertical: true)
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+                    .overlay(alignment: .topLeading) {
+                        ViewThatFits(in: .vertical) {
+                            resultFeedback.fixedSize(horizontal: false, vertical: true)
+                            ScrollView { resultFeedback }
+                        }
+                    }
+                }
                 captureActions
             }
         }
+    }
+
+    private var resultFeedback: some View {
+        VStack(alignment: .leading, spacing: UITokens.Spacing.section) {
+            if let message = session.stateMessage {
+                Label {
+                    Text(message)
+                } icon: {
+                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                }
+            }
+            if let message = session.exportMessage {
+                Label {
+                    Text(message)
+                } icon: {
+                    Image(systemName: session.exportFeedbackIsFailure ? "xmark.circle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(session.exportFeedbackIsFailure ? UITokens.Feedback.warning : .secondary)
+                }
+            }
+        }
+        .foregroundStyle(.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func failureView(_ message: String) -> some View {
+        ViewThatFits(in: .vertical) {
+            ContentUnavailableView {
+                failureTitle
+            } description: {
+                Text(message)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } actions: {
+                failureRecovery
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: UITokens.Spacing.section) {
+                ContentUnavailableView {
+                    failureTitle
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                ScrollView {
+                    Text(message)
+                        .font(.callout)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: UITokens.Capture.failureDetailWidth)
+                        .frame(maxWidth: .infinity)
+                }
+
+                failureRecovery
+            }
+        }
+    }
+
+    private var failureTitle: some View {
+        Label("捕获失败", systemImage: "exclamationmark.triangle.fill")
+    }
+
+    private var failureRecovery: some View {
+        Button("返回", action: goBack)
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .disabled(isLeaving)
     }
 
     private var captureActions: some View {
@@ -100,22 +172,6 @@ struct CaptureSessionView: View {
                 .fixedSize()
                 .disabled(isLeaving || session.state == .finishing)
 
-            if let message = session.stateMessage {
-                Label(message, systemImage: "info.circle")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            if let exportMessage = session.exportMessage {
-                Label(
-                    exportMessage,
-                    systemImage: session.exportFeedbackIsFailure
-                        ? "xmark.circle.fill"
-                        : "checkmark.circle.fill"
-                )
-                .foregroundStyle(session.exportFeedbackIsFailure ? UITokens.Feedback.warning : .secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            }
             Spacer()
 
             if session.state.canFinish {
@@ -207,5 +263,17 @@ struct CaptureSessionView: View {
         }
         .font(.caption)
         .monospacedDigit()
+    }
+}
+
+/// 先按全文高度给反馈分配空间，再由外层在原文与滚动正文之间选择。
+private struct FitFeedbackHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let natural = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: natural.width, height: min(natural.height, UITokens.Capture.resultFeedbackMaxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
