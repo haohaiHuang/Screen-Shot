@@ -22,6 +22,7 @@ struct CaptureSessionView: View {
                 } actions: {
                     Button("返回", action: goBack)
                         .buttonStyle(.glass)
+                        .controlSize(.large)
                         .disabled(isLeaving)
                 }
             } else {
@@ -86,38 +87,45 @@ struct CaptureSessionView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack {
-                if let message = session.stateMessage {
-                    Label(message, systemImage: "info.circle")
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                if let exportMessage = session.exportMessage {
-                    Label(
-                        exportMessage,
-                        systemImage: session.exportFeedbackIsFailure
-                            ? "xmark.circle.fill"
-                            : "checkmark.circle.fill"
-                    )
-                    .foregroundStyle(session.exportFeedbackIsFailure ? UITokens.Feedback.warning : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                }
-                Spacer()
-                // 设置阶段的"返回"在 InsetSetupView 按钮行内（跳过设置左侧）
-                if !session.isAwaitingSetup {
-                    Button("返回", action: goBack)
-                        .buttonStyle(.glass)
-                        .disabled(isLeaving || session.state == .finishing)
-                }
-                if session.state.canFinish && !session.isAwaitingSetup {
-                    Button("结束截屏") { Task { await session.finish() } }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.large)
-                } else if session.canExport {
+            if !session.isAwaitingSetup {
+                captureActions
+            }
+        }
+    }
+
+    private var captureActions: some View {
+        ActionBar {
+            Button("返回", action: goBack)
+                .buttonStyle(.glass)
+                .fixedSize()
+                .disabled(isLeaving || session.state == .finishing)
+
+            if let message = session.stateMessage {
+                Label(message, systemImage: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            if let exportMessage = session.exportMessage {
+                Label(
+                    exportMessage,
+                    systemImage: session.exportFeedbackIsFailure
+                        ? "xmark.circle.fill"
+                        : "checkmark.circle.fill"
+                )
+                .foregroundStyle(session.exportFeedbackIsFailure ? UITokens.Feedback.warning : .secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            }
+            Spacer()
+
+            if session.state.canFinish {
+                Button("结束截屏") { Task { await session.finish() } }
+                    .buttonStyle(.glassProminent)
+                    .fixedSize()
+            } else if session.canExport {
+                HStack(spacing: UITokens.Spacing.section) {
                     Button("复制到剪贴板") { session.copyToPasteboard() }
                         .buttonStyle(.glass)
-                        .controlSize(.large)
                         .disabled(session.isSaving)
                         .help("复制最终长图，可直接粘贴到其他应用")
                     Button {
@@ -134,10 +142,10 @@ struct CaptureSessionView: View {
                         }
                     }
                     .buttonStyle(.glassProminent)
-                    .controlSize(.large)
                     .disabled(session.isSaving)
                     .help("选择位置保存最终长图")
                 }
+                .fixedSize()
             }
         }
     }

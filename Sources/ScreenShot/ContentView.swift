@@ -36,7 +36,7 @@ package struct ContentView: View {
         VStack(spacing: UITokens.Spacing.group) {
             WindowPickerView(catalog: catalog, selection: $selection)
 
-            HStack {
+            ActionBar {
                 if let selection {
                     Label(
                         "已选：\(selection.appName) — \(selection.title.isEmpty ? "（无标题）" : selection.title)",
@@ -49,11 +49,11 @@ package struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("开始截屏") { sessionWindow = selection }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
+                Button("设置固定区域") { sessionWindow = selection }
+                    .buttonStyle(.glassProminent)
+                    .fixedSize()
                     .disabled(selection == nil || catalog.isLoading)
-                    .help("进入捕获会话：滚动目标窗口，实时拼接长图")
+                    .help("进入固定区域框选并等待窗口首帧")
             }
         }
         .task { await catalog.refresh() }

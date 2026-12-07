@@ -22,6 +22,7 @@ struct WindowPickerView: View {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.glass)
+                .controlSize(.small)
                 .disabled(catalog.isLoading || !catalog.permissionState.canEnumerateWindows)
             }
 
@@ -92,7 +93,7 @@ struct WindowPickerView: View {
                     .foregroundStyle(.secondary)
             }
 
-            HStack {
+            HStack(spacing: UITokens.Spacing.section) {
                 if catalog.hasRequestedPermission {
                     Button("退出并重新打开") {
                         catalog.relaunchApplication()
@@ -123,6 +124,7 @@ struct WindowPickerView: View {
                 }
                 .buttonStyle(.glass)
             }
+            .controlSize(.regular)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

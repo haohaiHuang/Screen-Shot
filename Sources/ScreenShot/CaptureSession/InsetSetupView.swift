@@ -18,7 +18,7 @@ struct InsetSetupView: View {
         VStack(spacing: UITokens.Spacing.section) {
             Text("框选固定区域")
                 .font(.headline)
-            Text("拖拽画面四边的边界线，框出标题栏、底栏、侧栏等不随滚动移动的区域；不需要则直接跳过或开始。")
+            Text("拖拽画面四边的边界线，框出标题栏、底栏、侧栏等不随滚动移动的区域；不需要则可以跳过设置。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -34,6 +34,7 @@ struct InsetSetupView: View {
                     "等待首帧", systemImage: "rectangle.dashed",
                     description: Text("正在捕获窗口画面…")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             HStack(spacing: UITokens.Canvas.insetLabelSpacing) {
@@ -50,7 +51,7 @@ struct InsetSetupView: View {
                 .toggleStyle(.checkbox)
                 .help("包含：固定区域取首帧拼一次；不包含：长图只保留滚动的活动区域")
 
-            HStack {
+            ActionBar {
                 Button("返回", action: onBack)
                     .buttonStyle(.glass)
                 Button("清除") {
@@ -60,11 +61,12 @@ struct InsetSetupView: View {
                     rightInset = 0
                 }
                 .buttonStyle(.glass)
+                .controlSize(.small)
                 Spacer()
                 Button("跳过设置") { session.skipSetup() }
                     .buttonStyle(.glass)
                     .help("不手动指定，全部使用自动检测")
-                Button("开始截屏") {
+                Button("开始拼接") {
                     session.beginCapture(
                         top: topInset, bottom: bottomInset,
                         left: leftInset, right: rightInset,
