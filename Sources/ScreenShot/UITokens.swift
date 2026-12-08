@@ -50,10 +50,23 @@ package enum UITokens {
         static let metadataSpacing: CGFloat = 2
         static let placeholderSize: CGFloat = 32
         static let thumbnailHeight: CGFloat = 110
+        static let thumbnailRadius: CGFloat = 8
+        static let cardHeight: CGFloat = 170
         static let cardPadding: CGFloat = 10
         static let cardRadius: CGFloat = 16
         static let selectionBorderWidth: CGFloat = 2
+        static let selectionMarkSize: CGFloat = 19
+        static let selectionMarkInk = Color.white
         static let selectionGlassTint = Color.accentColor.opacity(0.2)
+        static let focusBorderWidth: CGFloat = 2
+        static let focusColor = Color.accentColor.mix(with: .primary, by: 0.35)
+        static let thumbnailSurface = Color.primary.opacity(0.06)
+        static let hoverSurface = Color.accentColor.opacity(0.10)
+        static let hoverBorder = Color.accentColor.opacity(0.45)
+        static let hoverBorderWidth: CGFloat = 1
+        static let pressedSurface = Color.accentColor.opacity(0.20)
+        static let pressedBorder = Color.accentColor.opacity(0.65)
+        static let pressedBorderWidth: CGFloat = 2
     }
 
     enum Capture {

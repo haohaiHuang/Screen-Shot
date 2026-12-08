@@ -5,6 +5,7 @@ package struct ContentView: View {
     @StateObject private var catalog = WindowCatalog()
     @State private var selection: WindowInfo?
     @State private var sessionWindow: WindowInfo?
+    @FocusState private var pickerFocus: WindowPickerFocus?
 
     package init() {}
 
@@ -34,7 +35,7 @@ package struct ContentView: View {
 
     private var pickerView: some View {
         VStack(spacing: UITokens.Spacing.group) {
-            WindowPickerView(catalog: catalog, selection: $selection)
+            WindowPickerView(catalog: catalog, selection: $selection, focus: $pickerFocus)
 
             ActionBar {
                 if let selection {
@@ -51,13 +52,23 @@ package struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("设置固定区域") { sessionWindow = selection }
+                Button("设置固定区域", action: enterSetup)
                     .buttonStyle(.glassProminent)
                     .fixedSize()
+                    .focused($pickerFocus, equals: .continueAction)
+                    .onKeyPress(.return, phases: .down) { _ in
+                        enterSetup()
+                        return .handled
+                    }
                     .disabled(selection == nil || catalog.isLoading)
                     .help("进入固定区域框选并等待窗口首帧")
             }
         }
         .task { await catalog.refresh() }
+    }
+
+    private func enterSetup() {
+        guard !catalog.isLoading, let selection else { return }
+        sessionWindow = selection
     }
 }

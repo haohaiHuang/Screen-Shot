@@ -256,9 +256,10 @@
       "dependencies": [
         "UI-T02"
       ],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/UI_IMPROVEMENT_SPEC.md#ui-s05",
-      "acceptance": "按 UI-S05 核对键盘选择、选中与焦点、缺图及无标题、VoiceOver 和刷新后的选择有效性。"
+      "acceptance": "按 UI-S05 在 720×560 和 640×480 pt 真机核对鼠标与纯键盘继续、选中与焦点、缺图及无标题、辅助功能树中的卡片名称和选中状态，以及刷新保留有效选择和清除过期选择。",
+      "evidence": "2026-12-08 用户明确确认 UI-T05-r1（designs/ui-t05/UI-T05-r1.html），交付文档 docs/ui-design/UI-T05.md，基线 main 280c4ab。开工及实施后 npm run check 退出 0，418 项应用回归通过。Apple M4、macOS 26.7.4（25G424）、1×，720×560 和 640×480 pt 真机均通过卡片边缘鼠标选择、纯键盘继续和实际首帧。辅助功能树核对 AXButton、长标题全文、无标题回退和 AXSelected，方向键移动焦点后保留选中。两档均验证同一真实窗口刷新保留选择，目标关闭后刷新清除并禁用继续。四组浅深受控原生状态覆盖横竖图、缺图、六种卡片状态、末行折返和完整焦点环。截图见 designs/ui-t05/UI-T05-r1-native-verification.webp 和 designs/ui-t05/UI-T05-r1-controlled-verification.webp。本次范围内无必验缺项。"
     },
     {
       "id": "UI-T06",
