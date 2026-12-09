@@ -253,15 +253,35 @@ func runCaptureSessionTests() async {
     let setupCapture = FakeCapture()
     let setupSession = StitchSession(appName: "Test", windowTitle: "Started", capture: setupCapture)
     let setupTask = Task { await setupSession.start() }
+    check(await waitUntil { setupSession.state == .capturing }, "首帧到达前捕获流已启动")
+    check(
+        setupSession.isAwaitingSetup
+            && setupSession.presentationPhase == .waitingForFirstFrame,
+        "首帧到达前的 capturing 派生为等待首帧"
+    )
     if let started {
         setupCapture.yield(started)
         check(await waitUntil { setupSession.setupFrame != nil }, ".started 首帧可显示在设置画面")
     }
-    check(await waitUntil { setupSession.state == .capturing }, "捕获流已启动")
+    if setupSession.setupFrame != nil {
+        check(
+            setupSession.state == .capturing
+                && setupSession.presentationPhase == .selectingRegion,
+            "暂存首帧后仍为 capturing，但派生为框选"
+        )
+    }
     setupSession.beginCapture()
+    check(
+        setupSession.state == .capturing && setupSession.presentationPhase == .stitching
+            && setupSession.preview != nil,
+        "确认设置后派生为正式拼接并显示首帧预览"
+    )
     await setupSession.finish()
     await setupTask.value
-    check(setupSession.canExport, "有效 .started 后仅有 .idle 仍可结束并导出")
+    check(
+        setupSession.canExport && setupSession.presentationPhase == .completed(.user),
+        "有效 .started 后仅有 .idle 仍可结束并导出"
+    )
 
     let completeSetupCapture = FakeCapture()
     let completeSetupSession = StitchSession(appName: "Test", windowTitle: "Complete", capture: completeSetupCapture)
@@ -277,7 +297,10 @@ func runCaptureSessionTests() async {
     let skipSession = StitchSession(appName: "Test", windowTitle: "Skip", capture: skipCapture)
     let skipTask = Task { await skipSession.start() }
     skipSession.skipSetup()
-    check(skipSession.preview == nil, "跳过设置后未收到有效帧时继续等待")
+    check(
+        skipSession.preview == nil && skipSession.presentationPhase == .waitingForFirstFrame,
+        "跳过设置后未收到有效帧时仍派生为等待首帧"
+    )
     skipCapture.yield(CapturedFrame(image: makeImage(width: 96, height: 72)))
     check(await waitUntil { skipSession.totalHeight == 72 }, "跳过设置后第一张有效帧作为拼接首帧")
     await skipSession.finish()
@@ -385,6 +408,12 @@ func runCaptureSessionTests() async {
         await orderedSession.finish()
     }
     check(await waitUntil { orderedCapture.stopCount == 1 }, "正常结束进入唯一的 stop")
+    let previewDuringFinish = orderedSession.preview
+    check(
+        orderedSession.state == .finishing && orderedSession.presentationPhase == .finishing
+            && previewDuringFinish != nil && !orderedSession.canExport,
+        "结束暂停时派生为收尾，保留预览且尚不可导出"
+    )
     let lateFrameResult = orderedCapture.yield(CapturedFrame(image: first))
     let rejectedLateFrame: Bool
     if case .terminated = lateFrameResult {
@@ -398,6 +427,11 @@ func runCaptureSessionTests() async {
     await orderedStart.value
     check(orderedCapture.closeCount == 1 && orderedCapture.stopCount == 1, "正常结束只关闭一次入口和底层流")
     check(orderedSession.appendedCount == 2 && orderedSession.totalHeight == 709, "结束边界前两张有效尾帧按序拼接")
+    check(
+        orderedSession.presentationPhase == .completed(.user)
+            && orderedSession.preview != nil && orderedSession.preview !== previewDuringFinish,
+        "收尾后以最终长图替换实时预览并进入成功态"
+    )
     if let orderedImage = orderedSession.preview {
         let expectedOrdered = tall.cropping(to: CGRect(x: 1, y: 0, width: 158, height: 709))!
         let actualBytes = imageBytes(orderedImage)
@@ -627,6 +661,34 @@ func runCaptureSessionTests() async {
     check(!failureSession.isAwaitingSetup, "终态失败时退出待设置界面")
     check({ if case .failed(.streamEnded) = failureSession.state { true } else { false } }(), "首帧缺失失败态保留实际原因")
     check(!failureSession.canExport, "首帧缺失失败不显示导出入口")
+    check(failureSession.presentationPhase == .failed, "首帧缺失终态派生为失败恢复")
+
+    let noFramesCapture = FakeCapture()
+    noFramesCapture.suspendsStop = true
+    let noFramesSession = StitchSession(appName: "Test", windowTitle: "No frames", capture: noFramesCapture)
+    noFramesSession.skipSetup()
+    let noFramesTask = Task { await noFramesSession.start() }
+    check(await waitUntil { noFramesSession.state == .capturing }, "快速结束夹具已启动采集流")
+    let finishWithoutFrames = Task { await noFramesSession.finish() }
+    let reachedStop = await waitUntil { noFramesCapture.stopCount == 1 }
+    check(reachedStop, "无帧快速结束进入唯一的 stop")
+    if !reachedStop {
+        noFramesCapture.suspendsStop = false
+        noFramesCapture.closeFrames()
+    }
+    check(
+        noFramesSession.state == .finishing && noFramesSession.presentationPhase == .finishing
+            && noFramesSession.preview == nil && !noFramesSession.canExport,
+        "无预览快速结束保持收尾忙态且没有导出入口"
+    )
+    noFramesCapture.resumeStop()
+    await finishWithoutFrames.value
+    await noFramesTask.value
+    check(
+        noFramesSession.state == .failed(.noFrames)
+            && noFramesSession.presentationPhase == .failed && !noFramesSession.canExport,
+        "快速结束没有收到帧时进入无帧失败恢复"
+    )
 }
 
 await runCaptureSessionTests()

@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-T07-r1 · 捕获阶段与结束忙态</title>
+<link rel="icon" href="data:,">
+<style>
+
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #202631; background: #edf0f4 }
+  main { max-width: 1580px; margin: auto; padding: 32px 24px 48px }
+  h1, h2, h3, p, figure { margin: 0 }
+  h1 { font-size: clamp(24px, 3vw, 34px); line-height: 1.25; letter-spacing: -.025em }
+  h2 { font-size: 15px }
+  a { color: #0755b5 }
+  button, select, input { font: inherit }
+  button, select { color: inherit }
+  button { cursor: pointer }
+  button:disabled { cursor: default }
+  :is(button, select, input, a):focus-visible { outline: 2px solid #1263c9; outline-offset: 2px }
+  .intro { margin-top: 7px; color: #4c5664 }
+  .review-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin: 22px 0 18px }
+  .review-controls label { display: grid; gap: 3px; font-size: 12px; font-weight: 600 }
+  .review-controls :is(select, button) { background: #fff; border: 1px solid #a4aebb; border-radius: 7px; height: 33px; padding: 0 9px }
+  .review-controls button:hover { background: #e6effc }
+  .comparison { max-width: calc((var(--w) * 2 + 24) * 1px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--w) * 1px)), 1fr)); gap: 18px 24px }
+  .panel { min-width: 0 }
+  .panel-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 7px; max-width: calc(var(--w) * 1px) }
+  .panel-head small { color: #505c6b; font-size: 12px }
+  .viewport { overflow-x: auto; padding: 3px 3px 11px; margin: -3px -3px 0 }
+  .native, .app {
+    width: calc(var(--w) * 1px); height: calc((var(--h) + 32) * 1px); display: block;
+    border-radius: 13px; box-shadow: 0 0 0 1px #c4c9d2, 0 4px 9px #242e3f1a;
+  }
+  .app {
+    --surface: #fbfbfc; --ink: #1a1b1e; --muted: #50535a; --accent: #005ac8;
+    --rule: #d6d7db; --chip: #f2f3f5; --active: #e5efff; --button: #f0f0f3;
+    --focus: #0055b5; --edge-accent: #0876f5;
+    overflow: hidden; background: var(--surface); color: var(--ink); font-size: 13px; line-height: 1.2;
+  }
+  .app[data-theme="dark"] {
+    color-scheme: dark; --surface: #222326; --ink: #f3f3f5; --muted: #bcbdc5; --accent: #9cc6ff;
+    --rule: #525360; --chip: #2f3137; --active: #283c57; --button: #383940;
+    --focus: #9dccff; --edge-accent: #61abff;
+  }
+  .titlebar { height: 32px; border-bottom: 1px solid var(--rule); display: flex; align-items: center; gap: 15px; padding: 0 9px; font-weight: 600; color: var(--muted) }
+  .traffic { display: flex; align-items: center; gap: 8px }
+  .traffic i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0002; background: #ff5f57 }
+  .traffic i:nth-child(2) { background: #febc2e }
+  .traffic i:nth-child(3) { background: #28c840 }
+  .shell { height: calc(var(--h) * 1px); padding: 20px; display: flex; flex-direction: column; gap: 12px }
+  .session-header, .statistics { display: flex; justify-content: space-between; align-items: center; gap: 12px; white-space: nowrap }
+  .target { display: flex; align-items: center; gap: 8px; min-width: 0 }
+  .window-icon { flex: 0 0 13px; height: 10px; border: 1px solid currentColor; border-radius: 2px; position: relative }
+  .window-icon::after { content: ""; position: absolute; top: 2px; inset-inline: 0; border-top: 1px solid currentColor; opacity: .45 }
+  .engine { color: var(--accent) }
+  .statistics { font-size: 10px; min-height: 13px; font-variant-numeric: tabular-nums }
+  .stat-counters { display: flex; gap: 16px }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #31ad50; margin-right: 4px }
+  .setup-title { font-size: 13px; text-align: center; line-height: 16px }
+  .help { font-size: 11px; line-height: 14px; text-align: center; color: var(--muted) }
+  .stage { min-height: 0; flex: 1; display: grid; place-items: center; position: relative }
+  .preview { position: relative; --left: 0%; --right: 0%; --top: 0%; --bottom: 0%; touch-action: none; user-select: none }
+  .preview img { width: 100%; height: 100%; display: block; pointer-events: none }
+  .shade { position: absolute; pointer-events: none; background: #0874f540 }
+  .shade.top { inset: 0 0 auto; height: var(--top) }
+  .shade.bottom { inset: auto 0 0; height: var(--bottom) }
+  .shade.left { inset: var(--top) auto var(--bottom) 0; width: var(--left) }
+  .shade.right { inset: var(--top) 0 var(--bottom) auto; width: var(--right) }
+  .edge { position: absolute; pointer-events: none; z-index: 1; --guide: white; --guide-size: 2px }
+  .edge::before { content: ""; position: absolute; inset: 0; background: var(--guide); box-shadow: 0 0 2px 1px #0008 }
+  .edge.top, .edge.bottom { left: 0; right: 0; height: var(--guide-size); transform: translateY(-50%) }
+  .edge.left, .edge.right { top: 0; bottom: 0; width: var(--guide-size); transform: translateX(-50%) }
+  .edge.top { top: var(--top); --along: 39% }
+  .edge.bottom { top: calc(100% - var(--bottom)); --along: 61% }
+  .edge.left { left: var(--left); --along: 61% }
+  .edge.right { left: calc(100% - var(--right)); --along: 39% }
+  .grip { position: absolute; top: 50%; left: var(--along); transform: translate(-50%, -50%); width: 24px; height: 10px; border: 1px solid #222b38; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #fff; display: grid; place-items: center; pointer-events: auto; cursor: ns-resize }
+  .grip::after { content: ""; width: 10px; height: 2px; background: #495566; border-radius: 2px }
+  :is(.left, .right) .grip { top: var(--along); left: 50%; width: 10px; height: 24px; cursor: ew-resize }
+  :is(.left, .right) .grip::after { width: 2px; height: 10px }
+  .edge[data-state~="hover"], .edge[data-state~="focus"], .edge[data-state~="drag"] { --guide: var(--edge-accent); --guide-size: 3px; z-index: 2 }
+  .edge:is([data-state~="hover"], [data-state~="focus"], [data-state~="drag"])::before { box-shadow: 0 0 0 1px #fff, 0 0 4px 2px #121e2da6 }
+  .edge[data-state~="hover"] .grip { border-width: 2px }
+  .edge[data-state~="focus"] .grip { outline: 2px solid #05366e; outline-offset: 3px; box-shadow: 0 0 0 3px #fff }
+  .edge[data-state~="drag"] { z-index: 3; --guide-size: 4px }
+  .edge[data-state~="drag"] .grip { background: #064b9d; border-color: #fff }
+  .edge[data-state~="drag"] .grip::after { background: #fff }
+  .preview[data-dragging="true"], .preview[data-dragging="true"] .grip { cursor: grabbing !important }
+  .drag-value { pointer-events: none; position: absolute; z-index: 4; transform: translate(-50%, -50%); border-radius: 6px; background: #172331; color: #fff; box-shadow: 0 0 0 1px #fff; padding: 4px 7px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap }
+  .waiting { display: grid; justify-items: center; gap: 7px; text-align: center; color: var(--muted); font-size: 11px }
+  .waiting strong { font-size: 15px; color: var(--ink) }
+  .waiting .window-icon { width: 30px; height: 21px; margin-bottom: 4px; border-style: dashed }
+  .readouts { display: flex; justify-content: center; gap: 8px; font-variant-numeric: tabular-nums }
+  .readout { width: 80px; min-height: 24px; padding: 0 7px; display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; background: var(--chip); font-size: 11px; cursor: default }
+  .readout b { white-space: nowrap; font-weight: 600 }
+  .readout[data-state~="hover"] { border-color: var(--accent); background: var(--active) }
+  .readout[data-state~="focus"] { outline: 2px solid var(--focus); outline-offset: 2px }
+  .readout[data-state~="drag"] { border-color: var(--accent); background: var(--active); box-shadow: inset 0 -2px var(--accent) }
+  .readout:disabled { color: var(--muted); background: transparent }
+  .keep { display: flex; gap: 5px; min-height: 16px; align-items: center; justify-content: center }
+  .keep input { accent-color: #0876e8; width: 16px; height: 16px; margin: 0 }
+  .actions { display: flex; align-items: center; gap: 12px; min-height: 28px }
+  .actions .spacer { flex: 1 }
+  .action { border: 0; border-radius: 99px; background: var(--button); box-shadow: inset 0 1px #ffffff5e, 0 1px 3px #262c3d17; color: var(--ink); padding: 0 14px; height: 28px; white-space: nowrap }
+  .action.small { height: 21px; border-radius: 6px; font-size: 11px; padding: 0 10px }
+  .action.primary { background: #0067cf; color: #fff; min-width: 80px }
+  .action:hover:not(:disabled) { filter: brightness(1.1) }
+  .action:active:not(:disabled) { filter: brightness(.88) }
+  .action:disabled { background: var(--button); color: var(--muted); box-shadow: none }
+  .app :is(button, input):focus-visible { outline-color: var(--focus) }
+  .demo-feedback { margin-top: 12px; border: 1px solid #adbed4; background: #f4f8fd; padding: 10px 12px; border-radius: 7px }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  @media (max-width: 700px) { main { padding: 22px 14px 36px } }
+  .review-controls { margin-bottom: 10px }
+  .review-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 20px; min-height: 30px }
+  .review-tools button { color: #0755b5; background: #f6f9fd; border: 1px solid #a7bbd4; border-radius: 7px; padding: 4px 10px }
+  .review-tools button:hover { background: #e6effc }
+  .review-tools small, .panel-head small { color: #4c5664 }
+  .panel-head { min-height: 22px }
+  .target span:last-child { overflow: hidden; text-overflow: ellipsis }
+  .engine { flex-shrink: 0 }
+  .statistics { line-height: 12px }
+  .stat-counters strong { font-weight: 500 }
+  .stat-counters { flex-wrap: wrap; column-gap: 16px; row-gap: 5px; white-space: nowrap }
+  .phase { display: inline-flex; gap: 4px; white-space: nowrap; align-items: center; margin-left: auto; font-weight: 600 }
+  .phase:focus-visible, .phase[data-kind="busy"]:focus { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 2px }
+  .phase[data-kind="live"]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--live) }
+  .phase[data-kind="busy"]::before, .spinner { content: ""; width: 10px; height: 10px; border: 1.5px solid var(--rule); border-top-color: var(--accent); border-right-color: var(--accent); border-radius: 50%; animation: spin .85s linear infinite }
+  .spinner { width: 19px; height: 19px; border-width: 2px }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @media (prefers-reduced-motion: reduce) { .phase::before, .spinner { animation: none !important } }
+  .app { --live: #26813d; --error: #b32e2b; --success: #21703b }
+  .app[data-theme="dark"] { --live: #85dc98; --error: #ff9694; --success: #80d697 }
+  .setup { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px }
+  .waiting .window-icon { width: 32px; height: 22px; flex-basis: auto }
+  .stage .waiting strong { font-size: 19px }
+  .preview-area { flex: 1; min-height: 0; position: relative }
+  .preview-scroll { height: 100%; overflow-y: auto; scrollbar-width: thin }
+  .preview-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+  .preview-scroll img { display: block; width: 100%; height: auto }
+  .preview-empty { height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 9px; color: var(--muted); font-size: 11px }
+  .feedback { color: var(--success); font-size: 11px }
+  .failure { display: flex; flex: 1; flex-direction: column; justify-content: center; align-items: center; gap: 12px; min-height: 0; padding: 16px 0 }
+  .failure-symbol { color: var(--error); display: grid; place-items: center; border: 2px solid currentColor; border-radius: 50%; width: 25px; height: 25px; font: 600 18px/1 system-ui }
+  .failure h3 { font-size: 20px }
+  .failure p { margin: 0; width: min(350px, 100%); overflow: auto; text-align: center; color: var(--ink); line-height: 1.55 }
+  .review-selection { display: flex; flex: 1; flex-direction: column; justify-content: center; align-items: center; gap: 12px }
+  .notes { display: grid; gap: 0; margin-top: 12px; border-top: 1px solid #c4cbd5 }
+  .note-row { display: grid; grid-template-columns: 82px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid #d2d9e3 }
+  .note-row dt { font-weight: 600 }
+  .note-row dd { margin: 0; color: #414d5c }
+  .details { margin-top: 22px; max-width: 960px }
+  .details p { margin: 7px 0 }
+</style>
+</head>
+<body>
+<main id="review" style="--w:720;--h:560">
+  <h1>捕获阶段与结束忙态</h1>
+  <p class="intro">UI-T07-r1 · 左侧对照 9b11fd1 原生基线，右侧可操作。可直接选阶段，也可从等待首帧走完整流程。</p>
+  <div class="review-controls" aria-label="对照设置">
+    <label>窗口内容尺寸<select id="size"><option value="720">720 × 560 pt</option><option value="640">640 × 480 pt</option></select></label>
+    <label>阶段<select id="scenario">
+      <option value="waiting">等待首帧 · 框选未确认</option>
+      <option value="setup" selected>正在框选</option>
+      <option value="post-skip">等待首帧 · 已跳过设置</option>
+      <option value="capture">正式拼接</option>
+      <option value="finishing">生成结果 · 有预览</option>
+      <option value="quick">快速结束 · 无预览</option>
+      <option value="success">成功 · 可导出</option>
+      <option value="failure">失败 · 返回恢复</option>
+      <option value="resize-failure">失败 · 窗口尺寸变化</option>
+    </select></label>
+    <label>改后外观<select id="theme"><option value="light">浅色</option><option value="dark">深色</option></select></label>
+  </div>
+  <div class="review-tools" aria-label="送入演示事件">
+    <button id="deliver" type="button" hidden>送达首帧</button>
+    <button id="scroll-fixture" type="button" hidden>送入滚动帧</button>
+    <button id="resolve" type="button" hidden>完成收尾</button>
+    <button id="reject" type="button" hidden>模拟停止失败</button>
+    <small id="tool-hint">操作右侧的原型控件。</small>
+  </div>
+  <div class="comparison">
+    <figure class="panel" aria-labelledby="before">
+      <figcaption class="panel-head"><h2 id="before">改前</h2><small id="before-caption">macOS 原生窗口 · 浅色</small></figcaption>
+      <div class="viewport"><img id="baseline" class="native" src="baseline/720-setup.webp" alt="基线原生窗口"></div>
+    </figure>
+    <section class="panel" aria-labelledby="after">
+      <div class="panel-head"><h2 id="after">改后</h2><small>UI-T07-r1 · 可交互样稿</small></div>
+      <div class="viewport">
+        <div class="app" id="app" data-theme="light">
+          <div class="titlebar" aria-hidden="true"><span class="traffic"><i></i><i></i><i></i></span>Screen-Shot</div>
+          <div class="shell">
+            <header class="session-header" id="session-header">
+              <span class="target"><span class="window-icon" aria-hidden="true"></span><span>区域样本 — 文档与工具栏</span></span>
+              <span class="engine">Vision 主引擎</span>
+            </header>
+            <div class="statistics" id="statistics">
+              <span class="stat-counters"><span>高度 <strong id="height-counter">0 px</strong></span><span>追加 <strong id="append-counter">0 段</strong></span><span>丢弃 <strong>0 帧</strong></span><span id="confidence" hidden>置信度 <strong>1.00</strong></span></span>
+              <span class="phase" id="phase" tabindex="-1" role="status" aria-atomic="true">正在框选</span>
+            </div>
+            <div class="setup" id="setup">
+            <h3 class="setup-title">框选固定区域</h3>
+            <p class="help" id="key-help">拖动边线，或按 Tab 选择边界。↑ / → 增加固定区域，↓ / ← 减少。按住 Shift 每次调整 10 px。</p>
+            <div class="stage" id="stage">
+              <div class="preview" id="preview" aria-hidden="true">
+                <img id="source" src="../ui-t06/source-wide.webp" alt="" draggable="false">
+                <span class="shade top"></span><span class="shade right"></span><span class="shade bottom"></span><span class="shade left"></span>
+                <span class="edge top" data-edge="top"><span class="grip"></span></span>
+                <span class="edge right" data-edge="right"><span class="grip"></span></span>
+                <span class="edge bottom" data-edge="bottom"><span class="grip"></span></span>
+                <span class="edge left" data-edge="left"><span class="grip"></span></span>
+                <output class="drag-value" id="drag-value" hidden></output>
+              </div>
+              <div class="waiting" id="waiting" hidden><span class="window-icon" aria-hidden="true"></span><strong>等待首帧</strong><span>正在捕获窗口画面…</span></div>
+            </div>
+            <div class="readouts" id="readouts" role="group" aria-label="四边固定区域的源像素数值">
+              <button type="button" tabindex="0" class="readout" data-edge="top" role="spinbutton" aria-label="上边固定区域" aria-describedby="key-help"><span>上边</span><b>0 px</b></button>
+              <button type="button" tabindex="0" class="readout" data-edge="right" role="spinbutton" aria-label="右边固定区域" aria-describedby="key-help"><span>右边</span><b>0 px</b></button>
+              <button type="button" tabindex="0" class="readout" data-edge="bottom" role="spinbutton" aria-label="下边固定区域" aria-describedby="key-help"><span>下边</span><b>0 px</b></button>
+              <button type="button" tabindex="0" class="readout" data-edge="left" role="spinbutton" aria-label="左边固定区域" aria-describedby="key-help"><span>左边</span><b>0 px</b></button>
+            </div>
+            <label class="keep"><input type="checkbox" tabindex="0" id="keep" checked title="包含时取首帧固定区域拼一次。关闭时只保留活动区域。">最终长图包含固定区域（只截取一次）</label>
+
+            </div>
+            <div class="preview-area" id="preview-area" hidden>
+              <div class="preview-scroll" id="preview-scroll" role="region" tabindex="-1" aria-label="长图预览">
+                <img id="long-image" src="live-preview.webp" alt="区域样本的当前长图">
+              </div>
+              <div class="preview-empty" id="preview-empty" hidden><span class="spinner" id="frame-spinner" aria-hidden="true"></span><span id="preview-text"></span></div>
+            </div>
+            <p role="status" class="feedback" id="export-feedback" hidden></p>
+            <footer class="actions" id="actions">
+              <button class="action" type="button" id="back">返回</button>
+              <button class="action small" id="clear" type="button">清除</button>
+              <span class="spacer"></span>
+              <button class="action" id="skip" type="button" title="使用自动检测">跳过设置</button>
+              <button class="action primary" id="begin" type="button">开始拼接</button>
+              <button class="action primary" id="end" type="button" hidden>结束截屏</button>
+              <button class="action" id="copy" type="button" hidden>复制到剪贴板</button>
+              <button class="action primary" id="save" type="button" hidden>保存 PNG…</button>
+            </footer>
+            <section class="failure" id="failure" aria-labelledby="failure-title" hidden>
+              <span class="failure-symbol" aria-hidden="true">!</span>
+              <h3 id="failure-title">捕获失败</h3>
+              <p id="failure-detail"></p>
+              <button class="action" id="recover" type="button" aria-describedby="failure-title failure-detail">返回</button>
+            </section>
+            <section class="review-selection" id="picker" hidden>
+              <strong>已返回选窗</strong>
+              <button class="action primary" id="reenter" type="button">重新进入框选</button>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <dl class="notes" aria-label="当前状态标注">
+    <div class="note-row"><dt>改前</dt><dd id="before-note"></dd></div>
+    <div class="note-row"><dt>阶段与画面</dt><dd id="view-note"></dd></div>
+    <div class="note-row"><dt>可用操作</dt><dd id="action-note"></dd></div>
+    <div class="note-row"><dt>键盘焦点</dt><dd id="focus-note"></dd></div>
+  </dl>
+    <section class="details" aria-label="交互约定">
+    <h2>交互约定</h2>
+    <p>上方的阶段选单和送入事件只用来演示。截图使用受控帧源在原生窗口中停留各阶段。样稿中的复制与保存只演示结果反馈，使用真实应用验收系统剪贴板与保存面板。样稿呈现框选操作和画布反馈，导出图使用样本素材。</p>
+    <p>收尾进度固定在统计行右侧。引擎继续处理已缓冲的尾帧，直到最终图就绪。现有预览可继续滚动，允许最后一批已缓冲的有效帧更新画面。失败后切换到现有恢复页。</p>
+    <p><a href="baseline-and-acceptance.md">基线记录、确认项与实施后真机验收</a></p>
+  </section>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const scenes = {
+    waiting: {phase: '等待首帧', previous: '状态栏「捕获中」。画布显示「等待首帧」与「正在捕获窗口画面…」。', view: '统计行「等待首帧」。沿用框选占位。', actions: '返回、清除、保留复选框和跳过可用。四边及开始拼接禁用。', focus: '复选框 → 返回 → 清除 → 跳过设置。送达首帧时保留原控件焦点。'},
+    setup: {phase: '正在框选', previous: '首帧与四边控件已出现，统计行仍是绿点和「捕获中」。', view: '统计行「正在框选」。画布固定在真实首帧，沿用四边交互。', actions: '四边、保留复选框、返回、清除、跳过设置、开始拼接均可用。', focus: '上边 → 右边 → 下边 → 左边 → 复选框 → 返回 → 清除 → 跳过设置 → 开始拼接。'},
+    'post-skip': {phase: '等待首帧', previous: '已离开设置，仍显示绿点「捕获中」，画布显示「正在等待画面…」。', view: '离开框选后仍显示「等待首帧」。首帧交给拼接引擎，预览就绪后显示「正在拼接」。', actions: '返回可用。采集流启动后可结束截屏，允许还无预览时结束。', focus: '跳过后，采集流已启动时焦点到结束截屏。首帧到达时保留焦点。'},
+    capture: {phase: '正在拼接', previous: '状态栏显示绿点「捕获中」，可滚动预览和结束。', view: '统计行绿点及「正在拼接」。展示并更新当前长图。', actions: '返回、结束截屏可用。预览可继续滚动。', focus: '确认或跳过后焦点到结束截屏。长图预览可用 Tab 触达并滚动。页脚按返回 → 结束截屏排列。'},
+    finishing: {phase: '正在结束捕获…', previous: '已有画面仍在。右侧仅有「正在结束」文字，结束按钮消失，返回禁用。', view: '统计行右侧显示不定进度。保留现有预览及滚动位置。', actions: '返回和结束截屏禁用。预览可滚动，导出尚不可用。', focus: '从结束按钮交给忙态文字。长图预览仍可用 Tab 触达并滚动，页脚没有可执行操作。'},
+    quick: {phase: '正在结束捕获…', previous: '无预览时中间才有进度「正在结束…」。右侧结束按钮消失。', view: '进度仍在统计行右侧。中央显示「暂无预览」。可消费的缓冲帧决定最终结果。', actions: '返回和结束截屏禁用。导出尚不可用。', focus: '焦点交给忙态文字。收尾后进入成功或失败。'},
+    success: {phase: '已结束', previous: '状态栏显示「已结束」，展示最终图，复制和保存启用。', view: '最终图就绪后替换预览。正常结束沿用「已结束」。', actions: '返回、复制到剪贴板、保存 PNG…可用。', focus: '终态进入时焦点到保存 PNG…。页脚按返回 → 复制 → 保存排列。'},
+    failure: {previous: '显示「捕获失败」、具体缺帧原因和居中的返回。', view: '失败页保留实际错误原因。移除预览。', actions: '单一的返回入口。回到选窗后可重新进入。', focus: '终态进入时焦点到返回。'},
+    'resize-failure': {previous: '显示「捕获失败」、窗口前后尺寸和居中的返回。', view: '失败页保留前后尺寸与操作指引。移除预览。', actions: '单一的返回入口。回到选窗后可用稳定窗口重新进入。', focus: '终态进入时焦点到返回。'}
+  };
+  const noFrames = '没有获得可导出的画面。请确认目标窗口可见并重新开始截屏。';
+  const resized = '捕获期间窗口尺寸从 544×260 变为 564×260。为避免错图，请保持窗口大小不变后重新截屏。';
+  const examples = {
+    waiting: {setup: true},
+    setup: {setup: true, frame: true},
+    'post-skip': {},
+    capture: {frame: true, extended: true},
+    finishing: {life: 'finishing', frame: true, extended: true},
+    quick: {life: 'finishing'},
+    success: {life: 'finished', frame: true, extended: true},
+    failure: {life: 'failed', error: noFrames},
+    'resize-failure': {life: 'failed', error: resized}
+  };
+  let flow = {};
+  function stageName() {
+    switch (flow.life) {
+      case 'picker': return 'picker';
+      case 'failed': return flow.error === resized ? 'resize-failure' : 'failure';
+      case 'finished': return 'success';
+      case 'finishing': return flow.frame ? 'finishing' : 'quick';
+      default:
+        if (flow.setup) return flow.frame ? 'setup' : 'waiting';
+        return flow.frame ? 'capture' : 'post-skip';
+    }
+  }
+  const edgeNames = {top: '上边', right: '右边', bottom: '下边', left: '左边'};
+  const opposite = {top: 'bottom', right: 'left', bottom: 'top', left: 'right'};
+  const isHorizontal = edge => edge === 'top' || edge === 'bottom';
+  const tabOrder = ['top', 'right', 'bottom', 'left'];
+  const hitOrder = ['top', 'bottom', 'left', 'right'];
+  const minimumActive = 20;
+  const hitDistance = 24;
+  const controls = Object.fromEntries([...document.querySelectorAll('.readout')].map(control => [control.dataset.edge, control]));
+  const guides = Object.fromEntries([...document.querySelectorAll('.edge')].map(guide => [guide.dataset.edge, guide]));
+  const stage = $('stage');
+  const preview = $('preview');
+  const values = {top: 0, right: 0, bottom: 0, left: 0};
+  const dimensions = [544, 260];
+  let hovered = null;
+  let drag = null;
+  let keyboardFocus = null;
+
+  function maxInset(edge) {
+    return Math.max(0, dimensions[isHorizontal(edge) ? 1 : 0] - values[opposite[edge]] - minimumActive);
+  }
+  function setInset(edge, value) {
+    values[edge] = Math.max(0, Math.min(Math.round(value), maxInset(edge)));
+    paint();
+  }
+  function resetInsets() {
+    tabOrder.forEach(edge => { values[edge] = 0; });
+  }
+  function fitImage() {
+    const [width, height] = dimensions;
+    const gutter = 6;
+    if (!stage.clientHeight || !stage.clientWidth) return;
+    const scale = Math.min((stage.clientWidth - 2 * gutter) / width, (stage.clientHeight - 2 * gutter) / height);
+    preview.style.width = width * scale + 'px';
+    preview.style.height = height * scale + 'px';
+    paint();
+  }
+  function paint() {
+    const waiting = !flow.frame;
+    const active = drag?.edge;
+    for (const edge of tabOrder) {
+      const span = dimensions[isHorizontal(edge) ? 1 : 0];
+      const state = [
+        hovered === edge && 'hover',
+        keyboardFocus === edge && 'focus',
+        active === edge && 'drag'
+      ].filter(Boolean).join(' ');
+      preview.style.setProperty('--' + edge, (values[edge] / span) * 100 + '%');
+      guides[edge].dataset.state = state;
+      const control = controls[edge];
+      control.dataset.state = state;
+      control.disabled = waiting;
+      control.querySelector('b').textContent = values[edge] + ' px';
+      control.setAttribute('aria-valuemin', 0);
+      control.setAttribute('aria-valuemax', maxInset(edge));
+      control.setAttribute('aria-valuenow', values[edge]);
+      control.setAttribute('aria-valuetext', values[edge] + ' 源像素');
+    }
+    preview.dataset.dragging = Boolean(drag);
+    const bubble = $('drag-value');
+    bubble.hidden = !active;
+    if (active) {
+      const grip = guides[active].querySelector('.grip').getBoundingClientRect();
+      const bounds = preview.getBoundingClientRect();
+      const px = grip.x - bounds.x + grip.width / 2;
+      const py = grip.y - bounds.y + grip.height / 2;
+      const tx = Math.max(49, Math.min(bounds.width - 49, px + (active === 'left' ? 54 : active === 'right' ? -54 : 0)));
+      const ty = Math.max(11, Math.min(bounds.height - 11, py + (active === 'bottom' ? -20 : isHorizontal(active) ? 20 : 0)));
+      bubble.style.left = tx + 'px';
+      bubble.style.top = ty + 'px';
+      bubble.value = edgeNames[active] + ' ' + values[active] + ' px';
+    }
+  }
+  function matchEdge(event) {
+    const grip = event.target.closest('.grip');
+    if (grip) return grip.parentElement.dataset.edge;
+    const rect = preview.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
+    const scale = rect.width / dimensions[0];
+    const distance = {
+      top: Math.abs(y - values.top * scale),
+      bottom: Math.abs(y - (rect.height - values.bottom * scale)),
+      left: Math.abs(x - values.left * scale),
+      right: Math.abs(x - (rect.width - values.right * scale))
+    };
+    return hitOrder.reduce((closest, edge) =>
+      distance[edge] <= hitDistance && (!closest || distance[edge] < distance[closest]) ? edge : closest, null);
+  }
+  preview.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    const edge = matchEdge(event);
+    if (!edge) return;
+    event.preventDefault();
+    drag = {edge, id: event.pointerId, x: event.clientX, y: event.clientY, value: values[edge]};
+    preview.setPointerCapture(event.pointerId);
+    paint();
+  });
+  preview.addEventListener('pointermove', event => {
+    const rect = preview.getBoundingClientRect();
+    if (drag?.id === event.pointerId) {
+      const edge = drag.edge;
+      const delta = isHorizontal(edge) ? event.clientY - drag.y : event.clientX - drag.x;
+      const sign = edge === 'bottom' || edge === 'right' ? -1 : 1;
+      setInset(edge, drag.value + sign * delta / (rect.width / dimensions[0]));
+      return;
+    }
+    hovered = matchEdge(event);
+    preview.style.cursor = !hovered ? 'default' : isHorizontal(hovered) ? 'ns-resize' : 'ew-resize';
+    paint();
+  });
+  preview.addEventListener('pointerleave', () => { hovered = null; paint(); });
+  preview.addEventListener('lostpointercapture', () => { drag = null; hovered = null; paint(); });
+
+  for (const [edge, control] of Object.entries(controls)) {
+    control.addEventListener('focus', () => { keyboardFocus = edge; paint(); });
+    control.addEventListener('blur', () => { keyboardFocus = null; paint(); });
+    control.addEventListener('pointerenter', () => { hovered = edge; paint(); });
+    control.addEventListener('pointerleave', () => { hovered = null; paint(); });
+    control.addEventListener('keydown', event => {
+      const direction = {ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1}[event.key];
+      if (!direction || event.metaKey || event.ctrlKey || event.altKey) return;
+      event.preventDefault();
+        setInset(edge, values[edge] + direction * (event.shiftKey ? 10 : 1));
+    });
+  }
+
+  function compare(name) {
+    const stage = name === 'picker' ? 'failure' : name;
+    const info = scenes[stage];
+    $('scenario').value = stage;
+    const source = 'baseline/' + $('size').value + '-' + stage + '.webp';
+    if ($('baseline').getAttribute('src') !== source) $('baseline').src = source;
+    $('baseline').alt = '基线原生窗口。' + info.previous;
+    $('before-caption').textContent = flow.frame && !flow.setup && !flow.extended
+      ? 'macOS 原生窗口 · 同阶段长图对照' : 'macOS 原生窗口 · 浅色';
+    $('before-note').textContent = info.previous;
+    $('view-note').textContent = name === 'picker' ? '已返回选窗。右侧提供重新进入会话的演示入口。' : info.view;
+    $('action-note').textContent = name === 'picker' ? '重新进入后回到等待首帧。' : info.actions;
+    $('focus-note').textContent = name === 'picker' ? '焦点到重新进入框选。' : info.focus;
+  }
+  function render(focus) {
+    const current = stageName();
+    const info = scenes[current];
+    const failed = flow.life === 'failed';
+    const picker = flow.life === 'picker';
+    const finishing = flow.life === 'finishing';
+    const exporting = flow.life === 'finished';
+    $('session-header').hidden = failed || picker;
+    $('statistics').hidden = failed || picker;
+    $('setup').hidden = !flow.setup || failed || picker;
+    $('preview-area').hidden = flow.setup || failed || picker;
+    $('failure').hidden = !failed;
+    $('picker').hidden = !picker;
+    $('actions').hidden = failed || picker;
+    if ($('phase').textContent !== (info?.phase || '')) $('phase').textContent = info?.phase || '';
+    $('phase').dataset.kind = current === 'capture' ? 'live' : finishing ? 'busy' : 'neutral';
+    $('height-counter').textContent = !flow.setup && flow.frame ? (flow.extended ? '605 px' : '260 px') : '0 px';
+    $('append-counter').textContent = flow.extended ? '5 段' : '0 段';
+    $('confidence').hidden = !flow.extended;
+    $('preview').hidden = !flow.frame;
+    $('waiting').hidden = flow.frame;
+    $('preview-scroll').hidden = !flow.frame;
+    $('preview-scroll').tabIndex = flow.extended ? 0 : -1;
+    $('preview-empty').hidden = flow.frame;
+    $('frame-spinner').hidden = finishing;
+    $('preview-text').textContent = finishing ? '暂无预览' : '正在等待画面…';
+    if (flow.frame) {
+      const src = flow.extended ? (exporting ? 'final-preview.webp' : 'live-preview.webp') : '../ui-t06/source-wide.webp';
+      if ($('long-image').getAttribute('src') !== src) $('long-image').src = src;
+    }
+    $('back').disabled = finishing;
+    $('end').hidden = flow.setup || exporting;
+    $('end').disabled = finishing || flow.life !== 'capturing';
+    for (const id of ['clear', 'skip', 'begin']) $(id).hidden = !flow.setup;
+    $('begin').disabled = !flow.frame;
+    $('copy').hidden = $('save').hidden = !exporting;
+    $('export-feedback').hidden = true;
+    $('failure-detail').textContent = failed ? flow.error : '';
+    $('deliver').hidden = flow.frame || flow.life !== 'capturing';
+    $('resolve').hidden = $('reject').hidden = !finishing;
+    $('scroll-fixture').hidden = flow.setup || !flow.frame || flow.extended || flow.life !== 'capturing';
+    $('tool-hint').textContent = finishing ? '收尾停在此处供查看。选择一个演示结果。'
+      : !$('deliver').hidden ? '送入一张样本帧，观察等待状态转换。' : '操作右侧的原型控件。';
+    paint();
+    fitImage();
+    compare(current);
+    if (focus) $(focus).focus({preventScroll: true});
+  }
+  function choose(name) {
+    flow = {life: 'capturing', setup: false, frame: false, ...examples[name]};
+    resetInsets();
+    $('keep').checked = true;
+    $('preview-scroll').scrollTop = 0;
+    render();
+  }
+  function enterCapture() {
+    if (!flow.setup || flow.life !== 'capturing') return;
+    flow.setup = false;
+    render('end');
+  }
+  function returnToPicker() {
+    if (flow.life === 'finishing') return;
+    flow = {life: 'picker'};
+    render('reenter');
+  }
+  $('deliver').addEventListener('mousedown', event => event.preventDefault());
+  $('deliver').addEventListener('click', () => {
+    if (flow.life !== 'capturing' || flow.frame) return;
+    const controlHasFocus = document.activeElement === $('deliver');
+    flow.frame = true;
+    render(controlHasFocus ? 'phase' : undefined);
+  });
+  $('scroll-fixture').addEventListener('mousedown', event => event.preventDefault());
+  $('scroll-fixture').addEventListener('click', () => {
+    if (flow.life !== 'capturing' || flow.setup || !flow.frame) return;
+    const controlHasFocus = document.activeElement === $('scroll-fixture');
+    flow.extended = true;
+    render(controlHasFocus ? 'end' : undefined);
+  });
+  $('clear').addEventListener('click', () => { resetInsets(); paint(); });
+  $('begin').addEventListener('click', () => { if (flow.frame) enterCapture(); });
+  $('skip').addEventListener('click', enterCapture);
+  $('end').addEventListener('click', () => {
+    if (flow.life !== 'capturing' || flow.setup) return;
+    flow.life = 'finishing';
+    render('phase');
+  });
+  $('resolve').addEventListener('click', () => {
+    if (flow.life !== 'finishing') return;
+    flow.life = flow.frame ? 'finished' : 'failed';
+    if (!flow.frame) flow.error = noFrames;
+    render(flow.frame ? 'save' : 'recover');
+  });
+  $('reject').addEventListener('click', () => {
+    if (flow.life !== 'finishing') return;
+    flow.life = 'failed';
+    flow.error = '停止捕获失败：演示中的捕获流停止异常。请返回窗口列表后重试。';
+    render('recover');
+  });
+  $('recover').addEventListener('click', returnToPicker);
+  $('back').addEventListener('click', returnToPicker);
+  $('reenter').addEventListener('click', () => { choose('waiting'); $('back').focus(); });
+  function exportFeedback(message) {
+    if (flow.life !== 'finished') return;
+    $('export-feedback').textContent = message + ' · 544 × ' + (flow.extended ? 605 : 260) + ' px（演示）';
+    $('export-feedback').hidden = false;
+  }
+  $('copy').addEventListener('click', () => exportFeedback('已复制到剪贴板'));
+  $('save').addEventListener('click', () => exportFeedback('已保存 PNG'));
+  $('size').addEventListener('change', () => {
+    const wide = $('size').value === '720';
+    $('review').style.setProperty('--w', wide ? 720 : 640);
+    $('review').style.setProperty('--h', wide ? 560 : 480);
+    fitImage();
+    compare(stageName());
+  });
+  $('theme').addEventListener('change', () => { $('app').dataset.theme = $('theme').value; });
+  $('scenario').addEventListener('change', () => choose($('scenario').value));
+  new ResizeObserver(fitImage).observe(stage);
+  choose('setup');
+</script>
+</body>
+</html>

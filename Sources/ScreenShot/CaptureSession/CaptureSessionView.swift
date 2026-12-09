@@ -3,8 +3,17 @@ import SwiftUI
 
 /// M6：实时拼接预览 — 显示长图预览、引擎状态与统计，结束按钮产出最终长图
 struct CaptureSessionView: View {
+    private enum Focus: Hashable {
+        case phase
+        case primaryAction
+        case recovery
+        case scrollableRecovery
+    }
+
     @StateObject private var session: StitchSession
     @State private var isLeaving = false
+    @State private var canFocusPhase = false
+    @FocusState private var focus: Focus?
     @Environment(\.colorScheme) private var appearance
     @Environment(\.locale) private var locale
     let onBack: () async -> Void
@@ -25,6 +34,26 @@ struct CaptureSessionView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await session.start() }
+        .onChange(of: session.state) { _, state in
+            if state == .finishing {
+                canFocusPhase = true
+            } else if !state.isActive, !session.canExport {
+                canFocusPhase = false
+            }
+        }
+        .onChange(of: canFocusPhase) { _, enabled in
+            // The status joins the focus system before it receives focus.
+            if enabled {
+                focus = .phase
+            } else if focus == .phase {
+                focus = nil
+            }
+        }
+        .onChange(of: focus) { oldFocus, newFocus in
+            if oldFocus == .phase, newFocus != .phase {
+                canFocusPhase = false
+            }
+        }
         .onDisappear {
             Task { await session.cancel() }
         }
@@ -68,14 +97,13 @@ struct CaptureSessionView: View {
                 if session.isAwaitingSetup {
                     InsetSetupView(session: session, onBack: goBack)
                 } else if let preview = session.preview {
-                    ScrollView {
-                        Image(decorative: preview, scale: 1)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity)
-                    }
+                    CapturePreview(image: preview)
+                } else if session.state == .finishing {
+                    Text("暂无预览")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } else {
-                    ProgressView(session.state == .finishing ? "正在结束…" : "正在等待画面…")
+                    ProgressView("正在等待画面…")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -145,7 +173,7 @@ struct CaptureSessionView: View {
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             } actions: {
-                failureRecovery
+                failureRecovery(.recovery)
             }
             .fixedSize(horizontal: false, vertical: true)
 
@@ -165,7 +193,7 @@ struct CaptureSessionView: View {
                         .frame(maxWidth: .infinity)
                 }
 
-                failureRecovery
+                failureRecovery(.scrollableRecovery)
             }
         }
     }
@@ -181,11 +209,13 @@ struct CaptureSessionView: View {
         }
     }
 
-    private var failureRecovery: some View {
+    private func failureRecovery(_ target: Focus) -> some View {
         Button("返回", action: goBack)
             .buttonStyle(.glass)
             .controlSize(.large)
             .disabled(isLeaving)
+            .focused($focus, equals: target)
+            .onAppear { focus = target }
     }
 
     private var captureActions: some View {
@@ -197,34 +227,55 @@ struct CaptureSessionView: View {
 
             Spacer()
 
-            if session.state.canFinish {
-                Button("结束截屏") { Task { await session.finish() } }
-                    .buttonStyle(.glassProminent)
+            if session.canExport {
+                Button("复制到剪贴板") { session.copyToPasteboard() }
+                    .buttonStyle(.glass)
                     .fixedSize()
-            } else if session.canExport {
-                HStack(spacing: UITokens.Spacing.section) {
-                    Button("复制到剪贴板") { session.copyToPasteboard() }
-                        .buttonStyle(.glass)
-                        .disabled(session.isSaving)
-                        .help("复制最终长图，可直接粘贴到其他应用")
-                    Button {
-                        Task { await session.save() }
-                    } label: {
-                        if session.isSaving {
-                            HStack(spacing: UITokens.Capture.saveProgressSpacing) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                Text("保存中…")
-                            }
-                        } else {
-                            Text("保存 PNG…")
-                        }
-                    }
-                    .buttonStyle(.glassProminent)
                     .disabled(session.isSaving)
-                    .help("选择位置保存最终长图")
+                    .help("复制最终长图，可直接粘贴到其他应用")
+            }
+
+            if session.state.isActive || session.canExport {
+                primaryAction
+            }
+        }
+    }
+
+    private var primaryAction: some View {
+        let isExportAction = session.canExport
+        return Button {
+            guard !isLeaving else { return }
+            if isExportAction {
+                Task { await session.save() }
+            } else {
+                Task { await session.finish() }
+            }
+        } label: {
+            if session.isSaving {
+                HStack(spacing: UITokens.Capture.saveProgressSpacing) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("保存中…")
                 }
-                .fixedSize()
+            } else {
+                Text(isExportAction ? "保存 PNG…" : "结束截屏")
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .fixedSize()
+        .disabled(isLeaving || (isExportAction ? session.isSaving : !session.state.canFinish))
+        .help(isExportAction ? "选择位置保存最终长图" : "")
+        .focused($focus, equals: .primaryAction)
+        .onAppear {
+            if session.state.canFinish || session.canExport {
+                focus = .primaryAction
+            } else if session.state == .starting {
+                canFocusPhase = true
+            }
+        }
+        .onChange(of: session.canExport) { _, available in
+            if available {
+                focus = .primaryAction
             }
         }
     }
@@ -273,17 +324,47 @@ struct CaptureSessionView: View {
     }
 
     private var phaseStatistic: some View {
-        HStack(spacing: UITokens.Capture.statisticDetailSpacing) {
-            if session.state == .capturing {
+        let phase = session.presentationPhase
+        let title =
+            switch phase {
+            case .waitingForFirstFrame: "等待首帧"
+            case .selectingRegion: "正在框选"
+            case .stitching: "正在拼接"
+            case .finishing: "正在结束捕获…"
+            case .completed, .failed: session.state.statusText
+            }
+        return HStack(spacing: UITokens.Capture.statisticDetailSpacing) {
+            if phase == .stitching {
                 Image(systemName: "circle.fill")
                     .imageScale(.small)
                     .foregroundStyle(UITokens.Feedback.capturing)
                     .accessibilityHidden(true)
+            } else if phase == .finishing {
+                ProgressView()
+                    .controlSize(.mini)
+                    .frame(width: UITokens.Capture.phaseIndicatorSize, height: UITokens.Capture.phaseIndicatorSize)
+                    .accessibilityHidden(true)
             }
-            Text(session.state.statusText)
+            Text(title)
                 .fontWeight(.medium)
         }
+        .frame(minHeight: UITokens.Capture.phaseIndicatorSize)
         .fixedSize()
+        .overlay {
+            if focus == .phase, session.state.isActive {
+                RoundedRectangle(cornerRadius: UITokens.Capture.phaseFocusRadius)
+                    .strokeBorder(.tint, lineWidth: UITokens.Capture.phaseFocusWidth)
+                    .padding(-UITokens.Capture.phaseFocusOutset)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(.isStaticText)
+        .focusable(canFocusPhase && session.state.isActive, interactions: .edit)
+        .focused($focus, equals: .phase)
+        .focusEffectDisabled()
     }
 
     private var qualityCounts: [(name: String, count: Int, help: String)] {
@@ -306,6 +387,45 @@ struct CaptureSessionView: View {
             Text(verbatim: value).fontWeight(.medium)
         }
         .fixedSize()
+    }
+}
+
+private struct CapturePreview: View {
+    var image: CGImage
+    @State private var position = ScrollPosition()
+    @State private var geometry: ScrollGeometry?
+    @FocusState private var isFocused: Bool
+
+    private var canScroll: Bool {
+        guard let geometry else { return false }
+        return geometry.contentSize.height > geometry.containerSize.height
+    }
+
+    var body: some View {
+        ScrollView {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity)
+        }
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, newGeometry in
+            geometry = newGeometry
+        }
+        .focusable(canScroll, interactions: .edit)
+        .focused($isFocused)
+        .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown]) { press in
+            guard let geometry, canScroll, press.modifiers.intersection([.command, .control, .option]).isEmpty else {
+                return .ignored
+            }
+            let direction: CGFloat = press.key == .upArrow || press.key == .pageUp ? -1 : 1
+            let distance =
+                press.key == .pageUp || press.key == .pageDown
+                ? geometry.containerSize.height : UITokens.Capture.previewScrollStep
+            position.scrollTo(y: geometry.contentOffset.y + distance * direction)
+            return .handled
+        }
+        .accessibilityLabel("长图预览")
     }
 }
 

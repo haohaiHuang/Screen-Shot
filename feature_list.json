@@ -283,9 +283,10 @@
         "UI-T03",
         "UI-T04"
       ],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/UI_IMPROVEMENT_SPEC.md#ui-s07",
-      "acceptance": "按 UI-S07 核对首帧和框选状态、确认和跳过转场、已有预览时的结束进度、重复结束门控和失败恢复。"
+      "acceptance": "按 UI-S07 核对首帧和框选状态、确认和跳过转场、已有预览时的结束进度、重复结束门控和失败恢复。",
+      "evidence": "2026-12-09 用户确认 UI-T07-r1（designs/ui-t07/UI-T07-r1.html），交付文档 docs/ui-design/UI-T07.md。基线 main 9b11fd1，开工及实施后 npm run check 退出 0，最终通过 446 项应用断言。Apple M4、macOS 26.7.4（25G429）、1×，两档窗口验证首帧等待、框选、确认与跳过、无帧快速结束、收尾可见进度、保留非零滚动偏移、键盘滚动及重复结束一次门控。受控真机验证复选框在到帧前后保留焦点、忙态与终态的原生焦点、超长错误的返回以及自动到高度上限后可导出。真实帧流在两档各追加 10 段，原生保存 420×812 PNG，并与各自剪贴板 TIFF 的 341,040 个像素逐一一致。最小窗口验证 420×392 → 450×421 pt 失败、返回和重进成功。证据见 designs/ui-t07/UI-T07-r1-native-720.webp 和 designs/ui-t07/UI-T07-r1-native-640.webp。"
     },
     {
       "id": "UI-T08",

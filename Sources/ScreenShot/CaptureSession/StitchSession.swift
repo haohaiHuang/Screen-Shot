@@ -6,6 +6,15 @@ import ImageIO
 import Stitching
 import UniformTypeIdentifiers
 
+package enum CapturePresentationPhase: Equatable {
+    case waitingForFirstFrame
+    case selectingRegion
+    case stitching
+    case finishing
+    case completed(CaptureCompletionReason)
+    case failed
+}
+
 /// M6：捕获会话状态机 — 帧流 → VisionStitcher → 实时预览与引擎状态
 @MainActor
 package final class StitchSession: ObservableObject {
@@ -51,6 +60,21 @@ package final class StitchSession: ObservableObject {
     package private(set) var tailIncomplete = false
 
     package var totalHeight: Int { finalImage?.height ?? stitcher.usedHeight }
+    package var presentationPhase: CapturePresentationPhase {
+        switch state {
+        case .starting, .capturing:
+            if isAwaitingSetup {
+                return setupFrame == nil ? .waitingForFirstFrame : .selectingRegion
+            }
+            return preview == nil ? .waitingForFirstFrame : .stitching
+        case .finishing:
+            return .finishing
+        case .finished(let reason):
+            return .completed(reason)
+        case .failed:
+            return .failed
+        }
+    }
     var maximumHeight: Int { stitcher.maxTotalHeight }
     var sourceWidth: Int { stitcher.sourceWidth }
     package var canExport: Bool { state.canExport && finalImage != nil }

@@ -76,6 +76,11 @@ package enum UITokens {
         static let statisticDetailSpacing: CGFloat = 4
         static let statisticLineSpacing: CGFloat = 5
         static let statisticLabelOpacity = 0.82
+        static let phaseIndicatorSize: CGFloat = 13
+        static let phaseFocusWidth: CGFloat = 2
+        static let phaseFocusOutset: CGFloat = 3
+        static let phaseFocusRadius: CGFloat = 3
+        static let previewScrollStep: CGFloat = 24
     }
 
     enum Canvas {
