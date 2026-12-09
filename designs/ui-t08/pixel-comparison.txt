@@ -1,0 +1,6 @@
+1x-automatic dimensions=420x480,420x480 baseline/candidate=0 (0) baseline/reference=0 (0) candidate/reference=0 (0)
+1x-exclude dimensions=380x501,380x501 baseline/candidate=0 (0) baseline/reference=0 (0) candidate/reference=0 (0)
+1x-retain dimensions=420x540,420x540 baseline/candidate=0 (0) baseline/reference=0 (0) candidate/reference=0 (0)
+2x-automatic dimensions=840x1008,840x1008 baseline/candidate=0 (0) baseline/reference=0 (0) candidate/reference=0 (0)
+2x-exclude dimensions=760x1002,760x1002 baseline/candidate=0 (0) baseline/reference=0 (0) candidate/reference=0 (0)
+2x-retain dimensions=840x1080,840x1080 baseline/candidate=0 (0) baseline/reference=0 (0) candidate/reference=0 (0)
