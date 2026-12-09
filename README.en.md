@@ -11,18 +11,18 @@ Screen-Shot is a native macOS app for long screenshots. Scroll an app window by 
 
 ## Install
 
-### Public release · v1.0.0
+### Download v1.0.1
 
-Download and open the DMG, then drag Screen-Shot into Applications. [Download DMG](https://github.com/haohaiHuang/Screen-Shot/releases/download/v1.0.0/Screen-Shot.dmg) · [Release notes and checksum](https://github.com/haohaiHuang/Screen-Shot/releases/tag/v1.0.0)
+Download and open the DMG, then drag Screen-Shot into Applications. [Download DMG](https://github.com/haohaiHuang/Screen-Shot/releases/download/v1.0.1/Screen-Shot-1.0.1.dmg) · [Release notes and checksum](https://github.com/haohaiHuang/Screen-Shot/releases/tag/v1.0.1)
 
-The public release and local builds are ad hoc signed. If macOS blocks the first launch, verify the download source, then choose **Open Anyway** in **System Settings → Privacy & Security**. [Apple’s instructions](https://support.apple.com/en-us/102445)
+The app in the DMG uses ad hoc signing. If macOS blocks the first launch, verify the download source, then choose **Open Anyway** in **System Settings → Privacy & Security**. [Apple’s instructions](https://support.apple.com/en-us/102445)
 
-### Latest interface · v1.0.1 release candidate
+### Build from source
 
-Building from `main` requires Apple Swift 6.2 or later. The Xcode Command Line Tools are sufficient.
+Building requires Apple Swift 6.2 or later. The Xcode Command Line Tools are sufficient.
 
 ```bash
-git clone https://github.com/haohaiHuang/Screen-Shot.git
+git clone --branch v1.0.1 https://github.com/haohaiHuang/Screen-Shot.git
 cd Screen-Shot
 ./scripts/package-app.sh
 open .build/app/Screen-Shot-1.0.1.dmg
@@ -32,7 +32,7 @@ Drag Screen-Shot from the DMG into Applications. The checksum file is next to th
 
 ## Usage
 
-The diagram follows the v1.0.1 candidate. The app uses Chinese labels. In v1.0.0, the window picker button reads **开始截屏** (Start capture).
+The app uses Chinese labels.
 
 ```mermaid
 flowchart TD

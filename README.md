@@ -11,18 +11,18 @@ Screen-Shot 是 macOS 原生长截图工具。手动滚动一个应用窗口，�
 
 ## 安装
 
-### 公开版 v1.0.0
+### 下载 v1.0.1
 
-下载并打开 DMG，将 Screen-Shot 拖入「应用程序」。[下载 DMG](https://github.com/haohaiHuang/Screen-Shot/releases/download/v1.0.0/Screen-Shot.dmg) · [发布说明与校验值](https://github.com/haohaiHuang/Screen-Shot/releases/tag/v1.0.0)
+下载并打开 DMG，将 Screen-Shot 拖入「应用程序」。[下载 DMG](https://github.com/haohaiHuang/Screen-Shot/releases/download/v1.0.1/Screen-Shot-1.0.1.dmg) · [发布说明与校验值](https://github.com/haohaiHuang/Screen-Shot/releases/tag/v1.0.1)
 
-公开版和本地构建均采用 ad-hoc 签名。若 macOS 拦截首次启动，请确认下载来源，再前往「系统设置 → 隐私与安全性」选择「仍要打开」。[Apple 打开指引](https://support.apple.com/zh-cn/102445)
+DMG 内的应用采用 ad-hoc 签名。若 macOS 拦截首次启动，请确认下载来源，再前往「系统设置 → 隐私与安全性」选择「仍要打开」。[Apple 打开指引](https://support.apple.com/zh-cn/102445)
 
-### 最新界面 · v1.0.1 候选版
+### 从源码构建
 
-从 `main` 构建需要 Apple Swift 6.2 或更新版本，安装 Xcode 命令行工具即可。
+构建需要 Apple Swift 6.2 或更新版本，安装 Xcode 命令行工具即可。
 
 ```bash
-git clone https://github.com/haohaiHuang/Screen-Shot.git
+git clone --branch v1.0.1 https://github.com/haohaiHuang/Screen-Shot.git
 cd Screen-Shot
 ./scripts/package-app.sh
 open .build/app/Screen-Shot-1.0.1.dmg
@@ -31,8 +31,6 @@ open .build/app/Screen-Shot-1.0.1.dmg
 将 DMG 中的 Screen-Shot 拖入「应用程序」。校验文件与 DMG 同在 `.build/app/`。
 
 ## 使用
-
-下图对应 v1.0.1 候选版。v1.0.0 的选窗按钮为「开始截屏」。
 
 ```mermaid
 flowchart TD
