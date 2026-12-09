@@ -269,9 +269,10 @@
       "dependencies": [
         "UI-T02"
       ],
-      "status": "not-started",
+      "status": "done",
       "spec": "docs/UI_IMPROVEMENT_SPEC.md#ui-s06",
-      "acceptance": "按 UI-S06 核对四边触达、20 源像素下限、1×/2× 坐标和裁切、清除、包含固定区与跳过。"
+      "acceptance": "按 UI-S06 核对四边触达、20 源像素下限、1×/2× 坐标和裁切、清除、包含固定区与跳过。",
+      "evidence": "2026-12-08 用户确认 UI-T06-r1（designs/ui-t06/UI-T06-r1.html），交付文档 docs/ui-design/UI-T06.md，基线 main f7348c8。开工和实施后 npm run check 退出 0，最终 436 项应用断言通过。Apple M4、macOS 26.7.4（25G429）两档窗口通过浅深外观、正反向 Tab、四边可访问名称及源像素值、原生增减、拖拽与键盘 20×20 源 px 限制、清除及延迟首帧焦点保留。1×/2× 横竖八组原生导出与独立源图裁片逐像素一致，相同预览点位移得到 24/48 源 px。滚动验证保留四边标记一次、排除版与保留版正文逐像素一致。归零、非零后跳过、首帧前跳过均自动追加五段 60 px 并导出 420×620 PNG，各自真实首帧和追加条带独立重建均一致。前两条路径文件相同，第三条保留其真实首帧的标题栏状态。截图 designs/ui-t06/UI-T06-r1-native-verification.webp。VoiceOver 实际旁白采集超时，原生辅助功能树和调整动作已实测。已恢复显示、键盘导航、外观及 VoiceOver 设置。"
     },
     {
       "id": "UI-T07",

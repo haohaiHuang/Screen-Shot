@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-T06-r1 · 四边框选反馈与键盘调整</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #202631; background: #edf0f4 }
+  main { max-width: 1580px; margin: auto; padding: 32px 24px 48px }
+  h1, h2, h3, p, figure { margin: 0 }
+  h1 { font-size: clamp(24px, 3vw, 34px); line-height: 1.25; letter-spacing: -.025em }
+  h2 { font-size: 15px }
+  a { color: #0755b5 }
+  button, select, input { font: inherit }
+  button, select { color: inherit }
+  button { cursor: pointer }
+  button:disabled { cursor: default }
+  :is(button, select, input, a):focus-visible { outline: 2px solid #1263c9; outline-offset: 2px }
+  .intro { margin-top: 7px; color: #4c5664 }
+  .review-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin: 22px 0 18px }
+  .review-controls label { display: grid; gap: 3px; font-size: 12px; font-weight: 600 }
+  .review-controls :is(select, button) { background: #fff; border: 1px solid #a4aebb; border-radius: 7px; height: 33px; padding: 0 9px }
+  .review-controls button:hover { background: #e6effc }
+  .comparison { max-width: calc((var(--w) * 2 + 24) * 1px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--w) * 1px)), 1fr)); gap: 18px 24px }
+  .panel { min-width: 0 }
+  .panel-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 7px; max-width: calc(var(--w) * 1px) }
+  .panel-head small { color: #505c6b; font-size: 12px }
+  .viewport { overflow-x: auto; padding: 3px 3px 11px; margin: -3px -3px 0 }
+  .native, .app {
+    width: calc(var(--w) * 1px); height: calc((var(--h) + 32) * 1px); display: block;
+    border-radius: 13px; box-shadow: 0 0 0 1px #c4c9d2, 0 4px 9px #242e3f1a;
+  }
+  .app {
+    --surface: #fbfbfc; --ink: #1a1b1e; --muted: #50535a; --accent: #005ac8;
+    --rule: #d6d7db; --chip: #f2f3f5; --active: #e5efff; --button: #f0f0f3;
+    --focus: #0055b5; --edge-accent: #0876f5;
+    overflow: hidden; background: var(--surface); color: var(--ink); font-size: 13px; line-height: 1.2;
+  }
+  .app[data-theme="dark"] {
+    color-scheme: dark; --surface: #222326; --ink: #f3f3f5; --muted: #bcbdc5; --accent: #9cc6ff;
+    --rule: #525360; --chip: #2f3137; --active: #283c57; --button: #383940;
+    --focus: #9dccff; --edge-accent: #61abff;
+  }
+  .titlebar { height: 32px; border-bottom: 1px solid var(--rule); display: flex; align-items: center; gap: 15px; padding: 0 9px; font-weight: 600; color: var(--muted) }
+  .traffic { display: flex; align-items: center; gap: 8px }
+  .traffic i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0002; background: #ff5f57 }
+  .traffic i:nth-child(2) { background: #febc2e }
+  .traffic i:nth-child(3) { background: #28c840 }
+  .shell { height: calc(var(--h) * 1px); padding: 20px; display: flex; flex-direction: column; gap: 12px }
+  .session-header, .statistics { display: flex; justify-content: space-between; align-items: center; gap: 12px; white-space: nowrap }
+  .target { display: flex; align-items: center; gap: 8px; min-width: 0 }
+  #target-label { overflow: hidden; text-overflow: ellipsis }
+  .window-icon { flex: 0 0 13px; height: 10px; border: 1px solid currentColor; border-radius: 2px; position: relative }
+  .window-icon::after { content: ""; position: absolute; top: 2px; inset-inline: 0; border-top: 1px solid currentColor; opacity: .45 }
+  .engine { color: var(--accent) }
+  .statistics { font-size: 10px; min-height: 13px; font-variant-numeric: tabular-nums }
+  .stat-counters { display: flex; gap: 16px }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #31ad50; margin-right: 4px }
+  .setup-title { font-size: 13px; text-align: center; line-height: 16px }
+  .help { font-size: 11px; line-height: 14px; text-align: center; color: var(--muted) }
+  .stage { min-height: 0; flex: 1; display: grid; place-items: center; position: relative }
+  .preview { position: relative; --left: 0%; --right: 0%; --top: 0%; --bottom: 0%; touch-action: none; user-select: none }
+  .preview img { width: 100%; height: 100%; display: block; pointer-events: none }
+  .shade { position: absolute; pointer-events: none; background: #0874f540 }
+  .shade.top { inset: 0 0 auto; height: var(--top) }
+  .shade.bottom { inset: auto 0 0; height: var(--bottom) }
+  .shade.left { inset: var(--top) auto var(--bottom) 0; width: var(--left) }
+  .shade.right { inset: var(--top) 0 var(--bottom) auto; width: var(--right) }
+  .edge { position: absolute; pointer-events: none; z-index: 1; --guide: white; --guide-size: 2px }
+  .edge::before { content: ""; position: absolute; inset: 0; background: var(--guide); box-shadow: 0 0 2px 1px #0008 }
+  .edge.top, .edge.bottom { left: 0; right: 0; height: var(--guide-size); transform: translateY(-50%) }
+  .edge.left, .edge.right { top: 0; bottom: 0; width: var(--guide-size); transform: translateX(-50%) }
+  .edge.top { top: var(--top); --along: 39% }
+  .edge.bottom { top: calc(100% - var(--bottom)); --along: 61% }
+  .edge.left { left: var(--left); --along: 61% }
+  .edge.right { left: calc(100% - var(--right)); --along: 39% }
+  .grip { position: absolute; top: 50%; left: var(--along); transform: translate(-50%, -50%); width: 24px; height: 10px; border: 1px solid #222b38; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #fff; display: grid; place-items: center; pointer-events: auto; cursor: ns-resize }
+  .grip::after { content: ""; width: 10px; height: 2px; background: #495566; border-radius: 2px }
+  :is(.left, .right) .grip { top: var(--along); left: 50%; width: 10px; height: 24px; cursor: ew-resize }
+  :is(.left, .right) .grip::after { width: 2px; height: 10px }
+  .edge[data-state~="hover"], .edge[data-state~="focus"], .edge[data-state~="drag"] { --guide: var(--edge-accent); --guide-size: 3px; z-index: 2 }
+  .edge:is([data-state~="hover"], [data-state~="focus"], [data-state~="drag"])::before { box-shadow: 0 0 0 1px #fff, 0 0 4px 2px #121e2da6 }
+  .edge[data-state~="hover"] .grip { border-width: 2px }
+  .edge[data-state~="focus"] .grip { outline: 2px solid #05366e; outline-offset: 3px; box-shadow: 0 0 0 3px #fff }
+  .edge[data-state~="drag"] { z-index: 3; --guide-size: 4px }
+  .edge[data-state~="drag"] .grip { background: #064b9d; border-color: #fff }
+  .edge[data-state~="drag"] .grip::after { background: #fff }
+  .preview[data-dragging="true"], .preview[data-dragging="true"] .grip { cursor: grabbing !important }
+  .drag-value { pointer-events: none; position: absolute; z-index: 4; transform: translate(-50%, -50%); border-radius: 6px; background: #172331; color: #fff; box-shadow: 0 0 0 1px #fff; padding: 4px 7px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap }
+  .waiting { display: grid; justify-items: center; gap: 7px; text-align: center; color: var(--muted); font-size: 11px }
+  .waiting strong { font-size: 15px; color: var(--ink) }
+  .waiting .window-icon { width: 30px; height: 21px; margin-bottom: 4px; border-style: dashed }
+  .readouts { display: flex; justify-content: center; gap: 8px; font-variant-numeric: tabular-nums }
+  .readout { width: 80px; min-height: 24px; padding: 0 7px; display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; background: var(--chip); font-size: 11px; cursor: default }
+  .readout b { white-space: nowrap; font-weight: 600 }
+  .readout[data-state~="hover"] { border-color: var(--accent); background: var(--active) }
+  .readout[data-state~="focus"] { outline: 2px solid var(--focus); outline-offset: 2px }
+  .readout[data-state~="drag"] { border-color: var(--accent); background: var(--active); box-shadow: inset 0 -2px var(--accent) }
+  .readout:disabled { color: var(--muted); background: transparent }
+  .keep { display: flex; gap: 5px; min-height: 16px; align-items: center; justify-content: center }
+  .keep input { accent-color: #0876e8; width: 16px; height: 16px; margin: 0 }
+  .actions { display: flex; align-items: center; gap: 12px; min-height: 28px }
+  .actions .spacer { flex: 1 }
+  .action { border: 0; border-radius: 99px; background: var(--button); box-shadow: inset 0 1px #ffffff5e, 0 1px 3px #262c3d17; color: var(--ink); padding: 0 14px; height: 28px; white-space: nowrap }
+  .action.small { height: 21px; border-radius: 6px; font-size: 11px; padding: 0 10px }
+  .action.primary { background: #0067cf; color: #fff; min-width: 80px }
+  .action:hover:not(:disabled) { filter: brightness(1.1) }
+  .action:active:not(:disabled) { filter: brightness(.88) }
+  .action:disabled { background: var(--button); color: var(--muted); box-shadow: none }
+  .app :is(button, input):focus-visible { outline-color: var(--focus) }
+  .metadata { display: flex; flex-wrap: wrap; gap: 5px 22px; margin: 9px 0 0; min-height: 22px; font-size: 12px; color: #465263; font-variant-numeric: tabular-nums }
+  .demo-feedback { margin-top: 12px; border: 1px solid #adbed4; background: #f4f8fd; padding: 10px 12px; border-radius: 7px }
+  .instructions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px 28px; border-top: 1px solid #c4cbd5; margin-top: 18px; padding-top: 16px }
+  .instructions p { color: #414d5c; margin-top: 5px; font-size: 13px }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  @media (max-width: 700px) { main { padding: 22px 14px 36px } }
+</style>
+</head>
+<body>
+<main id="review" style="--w:720;--h:560">
+  <h1>四边框选反馈与键盘调整</h1>
+  <p class="intro">UI-T06-r1 · 基线 f7348c8 · 在右侧拖动边线，或用 Tab 聚焦数值后按方向键调整。</p>
+  <div class="review-controls" aria-label="样稿演示设置">
+    <label>窗口内容尺寸<select id="size"><option value="720">720 × 560 pt</option><option value="640">640 × 480 pt</option></select></label>
+    <label>改后外观<select id="theme"><option value="light">浅色</option><option value="dark">深色</option></select></label>
+    <label>演示场景<select id="scenario">
+      <option value="original">已到首帧 · 四边归零</option>
+      <option value="matched">已到首帧 · 四边已有数值</option>
+      <option value="waiting">等待首帧</option>
+      <option value="tall">竖向样本 · 1×</option>
+      <option value="retina-wide">横向样本 · 2× 模拟</option>
+      <option value="retina-tall">竖向样本 · 2× 模拟</option>
+    </select></label>
+    <label>演示边界<select id="demo-edge"><option value="top">上边</option><option value="right">右边</option><option value="bottom">下边</option><option value="left">左边</option></select></label>
+    <label>演示状态<select id="demo-state"><option value="">实时操作 / 默认</option><option value="hover">悬停</option><option value="focus">键盘焦点</option><option value="drag">拖动中</option></select></label>
+    <button id="keyboard" type="button" tabindex="0">进入键盘演示</button>
+    <button id="first-frame" type="button" tabindex="0" hidden>送达模拟首帧</button>
+  </div>
+
+  <div class="comparison">
+    <figure class="panel" aria-labelledby="before">
+      <figcaption class="panel-head"><h2 id="before">改前</h2><small id="baseline-caption">macOS 原生截图 · 浅色 · 1×</small></figcaption>
+      <div class="viewport"><img class="native" id="baseline" src="baseline-720-default.webp" alt="基线框选界面，四条白色边线与四个静态读数"></div>
+    </figure>
+    <section class="panel" aria-labelledby="after">
+      <div class="panel-head"><h2 id="after">改后</h2><small>UI-T06-r1 · 可交互</small></div>
+      <div class="viewport">
+        <div class="app" id="app" data-theme="light">
+          <div class="titlebar" aria-hidden="true"><span class="traffic"><i></i><i></i><i></i></span>Screen-Shot</div>
+          <div class="shell">
+            <header class="session-header">
+              <span class="target"><span class="window-icon" aria-hidden="true"></span><span id="target-label"></span></span>
+              <span class="engine">Vision 主引擎</span>
+            </header>
+            <div class="statistics"><span class="stat-counters"><span>高度 0 px</span><span>追加 0 段</span><span>丢弃 0 帧</span></span><span><span class="status-dot" aria-hidden="true"></span>捕获中</span></div>
+            <h3 class="setup-title">框选固定区域</h3>
+            <p class="help" id="key-help">拖动边线，或按 Tab 选择边界。↑ / → 增加固定区域，↓ / ← 减少。按住 Shift 每次调整 10 px。</p>
+            <div class="stage" id="stage">
+              <div class="preview" id="preview" aria-hidden="true">
+                <img id="source" src="source-wide.webp" alt="" draggable="false">
+                <span class="shade top"></span><span class="shade right"></span><span class="shade bottom"></span><span class="shade left"></span>
+                <span class="edge top" data-edge="top"><span class="grip"></span></span>
+                <span class="edge right" data-edge="right"><span class="grip"></span></span>
+                <span class="edge bottom" data-edge="bottom"><span class="grip"></span></span>
+                <span class="edge left" data-edge="left"><span class="grip"></span></span>
+                <output class="drag-value" id="drag-value" hidden></output>
+              </div>
+              <div class="waiting" id="waiting" hidden><span class="window-icon" aria-hidden="true"></span><strong>等待首帧</strong><span>正在捕获窗口画面…</span></div>
+            </div>
+            <div class="readouts" id="readouts" role="group" aria-label="四边固定区域的源像素数值">
+              <button type="button" tabindex="0" class="readout" data-edge="top" role="spinbutton" aria-label="上边固定区域" aria-describedby="key-help"><span>上边</span><b>0 px</b></button>
+              <button type="button" tabindex="0" class="readout" data-edge="right" role="spinbutton" aria-label="右边固定区域" aria-describedby="key-help"><span>右边</span><b>0 px</b></button>
+              <button type="button" tabindex="0" class="readout" data-edge="bottom" role="spinbutton" aria-label="下边固定区域" aria-describedby="key-help"><span>下边</span><b>0 px</b></button>
+              <button type="button" tabindex="0" class="readout" data-edge="left" role="spinbutton" aria-label="左边固定区域" aria-describedby="key-help"><span>左边</span><b>0 px</b></button>
+            </div>
+            <label class="keep"><input type="checkbox" tabindex="0" id="keep" checked title="包含时取首帧固定区域拼一次。关闭时只保留活动区域。">最终长图包含固定区域（只截取一次）</label>
+            <footer class="actions">
+              <button class="action" id="back" type="button" tabindex="0">返回</button>
+              <button class="action small" id="clear" type="button" tabindex="0">清除</button>
+              <span class="spacer"></span>
+              <button class="action" id="skip" type="button" tabindex="0" title="使用自动检测">跳过设置</button>
+              <button class="action primary" id="begin" type="button" tabindex="0">开始拼接</button>
+            </footer>
+          </div>
+        </div>
+      </div>
+      <p class="metadata" id="metadata"></p>
+      <p class="demo-feedback" id="handoff" role="status" hidden></p>
+    </section>
+  </div>
+
+  <section class="instructions" aria-label="交互标注">
+    <div>
+      <h2>Tab 顺序</h2>
+      <p>上边 → 右边 → 下边 → 左边 → 保留复选框 → 返回 → 清除 → 跳过设置 → 开始拼接。Shift-Tab 反向。等待首帧时跳过四边和「开始拼接」。</p>
+    </div>
+    <div>
+      <h2>可访问名称与调整</h2>
+      <p>上边固定区域、右边固定区域、下边固定区域、左边固定区域。可访问值以「48 源像素」格式读取。方向键每次 1 px，按住 Shift 每次 10 px。两种输入均保留至少 20 × 20 源像素的活动区。</p>
+    </div>
+    <div>
+      <h2>画布与四种反馈</h2>
+      <p>默认白线和把手。悬停加粗边线并描边把手。键盘焦点同时标在数值和画布把手上。拖动中加粗为实色并在把手旁显示当前源像素。四边分别选择演示状态，也可直接操作。</p>
+    </div>
+    <div>
+      <h2>基线与真机验收</h2>
+      <p>左侧是横向样本的两档真机基线。右侧是浏览器样稿，2× 用加倍的源像素尺寸演示。窗口内容尺寸另加 32 pt 标题栏。阶段栏沿用现状。<a href="baseline-and-acceptance.md">查看实测记录与验收用例</a></p>
+    </div>
+  </section>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const edgeNames = {top: '上边', right: '右边', bottom: '下边', left: '左边'};
+  const opposite = {top: 'bottom', right: 'left', bottom: 'top', left: 'right'};
+  const isHorizontal = edge => edge === 'top' || edge === 'bottom';
+  const tabOrder = ['top', 'right', 'bottom', 'left'];
+  const hitOrder = ['top', 'bottom', 'left', 'right'];
+  const minimumActive = 20;
+  const hitDistance = 24;
+  const controls = Object.fromEntries([...document.querySelectorAll('.readout')].map(control => [control.dataset.edge, control]));
+  const guides = Object.fromEntries([...document.querySelectorAll('.edge')].map(guide => [guide.dataset.edge, guide]));
+  const stage = $('stage');
+  const preview = $('preview');
+  const values = {top: 0, right: 0, bottom: 0, left: 0};
+  let dimensions = [544, 260];
+  let waiting = false;
+  let hovered = null;
+  let drag = null;
+  let keyboardFocus = null;
+
+  function maxInset(edge) {
+    return Math.max(0, dimensions[isHorizontal(edge) ? 1 : 0] - values[opposite[edge]] - minimumActive);
+  }
+  function setInset(edge, value) {
+    values[edge] = Math.max(0, Math.min(Math.round(value), maxInset(edge)));
+    paint();
+  }
+  function resetInsets() {
+    tabOrder.forEach(edge => { values[edge] = 0; });
+  }
+  function fitImage() {
+    const [width, height] = dimensions;
+    const gutter = 6;
+    const scale = Math.min((stage.clientWidth - 2 * gutter) / width, (stage.clientHeight - 2 * gutter) / height);
+    preview.style.width = width * scale + 'px';
+    preview.style.height = height * scale + 'px';
+    paint();
+  }
+  function paint() {
+    const forced = waiting ? '' : $('demo-state').value;
+    const forcedEdge = $('demo-edge').value;
+    const active = drag?.edge || (forced === 'drag' ? forcedEdge : null);
+    for (const edge of tabOrder) {
+      const span = dimensions[isHorizontal(edge) ? 1 : 0];
+      const state = [
+        (hovered === edge || (forced === 'hover' && forcedEdge === edge)) && 'hover',
+        (keyboardFocus === edge || (forced === 'focus' && forcedEdge === edge)) && 'focus',
+        active === edge && 'drag'
+      ].filter(Boolean).join(' ');
+      preview.style.setProperty('--' + edge, (values[edge] / span) * 100 + '%');
+      guides[edge].dataset.state = state;
+      const control = controls[edge];
+      control.dataset.state = state;
+      control.disabled = waiting;
+      control.querySelector('b').textContent = values[edge] + ' px';
+      control.setAttribute('aria-valuemin', 0);
+      control.setAttribute('aria-valuemax', maxInset(edge));
+      control.setAttribute('aria-valuenow', values[edge]);
+      control.setAttribute('aria-valuetext', values[edge] + ' 源像素');
+    }
+    preview.dataset.dragging = Boolean(drag);
+    const bubble = $('drag-value');
+    bubble.hidden = !active;
+    if (active) {
+      const grip = guides[active].querySelector('.grip').getBoundingClientRect();
+      const bounds = preview.getBoundingClientRect();
+      const px = grip.x - bounds.x + grip.width / 2;
+      const py = grip.y - bounds.y + grip.height / 2;
+      const tx = Math.max(49, Math.min(bounds.width - 49, px + (active === 'left' ? 54 : active === 'right' ? -54 : 0)));
+      const ty = Math.max(11, Math.min(bounds.height - 11, py + (active === 'bottom' ? -20 : isHorizontal(active) ? 20 : 0)));
+      bubble.style.left = tx + 'px';
+      bubble.style.top = ty + 'px';
+      bubble.value = edgeNames[active] + ' ' + values[active] + ' px';
+    }
+    const [w,h] = dimensions;
+    $('metadata').textContent = waiting ? '未收到首帧。可返回、清除、切换保留选项或跳过设置。' :
+      '源图 ' + w + ' × ' + h + ' px　·　活动区 ' + (w - values.left - values.right) + ' × ' + (h - values.top - values.bottom) + ' px';
+  }
+  function matchEdge(event) {
+    const grip = event.target.closest('.grip');
+    if (grip) return grip.parentElement.dataset.edge;
+    const rect = preview.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
+    const scale = rect.width / dimensions[0];
+    const distance = {
+      top: Math.abs(y - values.top * scale),
+      bottom: Math.abs(y - (rect.height - values.bottom * scale)),
+      left: Math.abs(x - values.left * scale),
+      right: Math.abs(x - (rect.width - values.right * scale))
+    };
+    return hitOrder.reduce((closest, edge) =>
+      distance[edge] <= hitDistance && (!closest || distance[edge] < distance[closest]) ? edge : closest, null);
+  }
+  function useLiveState() { $('demo-state').value = ''; }
+  function clearFeedback() { $('handoff').hidden = true; }
+  function showFeedback(text) {
+    $('handoff').textContent = text;
+    $('handoff').hidden = false;
+  }
+  preview.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    const edge = matchEdge(event);
+    if (!edge) return;
+    event.preventDefault();
+    clearFeedback();
+    useLiveState();
+    drag = {edge, id: event.pointerId, x: event.clientX, y: event.clientY, value: values[edge]};
+    preview.setPointerCapture(event.pointerId);
+    paint();
+  });
+  preview.addEventListener('pointermove', event => {
+    const rect = preview.getBoundingClientRect();
+    if (drag?.id === event.pointerId) {
+      const edge = drag.edge;
+      const delta = isHorizontal(edge) ? event.clientY - drag.y : event.clientX - drag.x;
+      const sign = edge === 'bottom' || edge === 'right' ? -1 : 1;
+      setInset(edge, drag.value + sign * delta / (rect.width / dimensions[0]));
+      return;
+    }
+    hovered = matchEdge(event);
+    preview.style.cursor = !hovered ? 'default' : isHorizontal(hovered) ? 'ns-resize' : 'ew-resize';
+    paint();
+  });
+  preview.addEventListener('pointerleave', () => { hovered = null; paint(); });
+  preview.addEventListener('lostpointercapture', () => { drag = null; hovered = null; paint(); });
+
+  for (const [edge, control] of Object.entries(controls)) {
+    control.addEventListener('focus', () => { keyboardFocus = edge; useLiveState(); paint(); });
+    control.addEventListener('blur', () => { keyboardFocus = null; paint(); });
+    control.addEventListener('pointerenter', () => { hovered = edge; paint(); });
+    control.addEventListener('pointerleave', () => { hovered = null; paint(); });
+    control.addEventListener('keydown', event => {
+      const direction = {ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1}[event.key];
+      if (!direction || event.metaKey || event.ctrlKey || event.altKey) return;
+      event.preventDefault();
+      clearFeedback();
+      setInset(edge, values[edge] + direction * (event.shiftKey ? 10 : 1));
+    });
+  }
+  function renderScenario() {
+    const scenario = $('scenario').value;
+    const tall = scenario.endsWith('tall');
+    const doubled = scenario.startsWith('retina');
+    waiting = scenario === 'waiting';
+    resetInsets();
+    dimensions = tall ? [246, 452] : [544, 260];
+    if (doubled) dimensions = dimensions.map(value => value * 2);
+    if (scenario === 'matched') Object.assign(values, {top: 48, right: 44, bottom: 30, left: 36});
+    $('source').src = tall ? 'source-tall.webp' : 'source-wide.webp';
+    $('target-label').textContent = tall ? 'UI-T05 Fixture — UI-T05 02 纵向窗口' : 'UI-T05 Fixture — UI-T05 03 横向窗口';
+    $('waiting').hidden = !waiting;
+    preview.hidden = waiting;
+    $('begin').disabled = waiting;
+    $('first-frame').hidden = !waiting;
+    $('demo-state').disabled = waiting;
+    $('demo-edge').disabled = waiting;
+    hovered = null;
+    useLiveState();
+    clearFeedback();
+    renderBaseline();
+    fitImage();
+  }
+  function renderBaseline() {
+    const matched = $('scenario').value === 'matched';
+    $('baseline').src = 'baseline-' + $('size').value + '-' + (matched ? 'four-edges' : 'default') + '.webp';
+    $('baseline').alt = matched ? '基线原生界面，顶 48、底 30、左 36、右 44，读数为静态文本' : '基线原生界面，四条白色边线与四个归零的静态读数';
+  }
+  $('size').addEventListener('change', event => {
+    const w = Number(event.target.value);
+    $('review').style.setProperty('--w', w);
+    $('review').style.setProperty('--h', w === 720 ? 560 : 480);
+    renderBaseline();
+    fitImage();
+  });
+  $('theme').addEventListener('change', event => { $('app').dataset.theme = event.target.value; });
+  $('scenario').addEventListener('change', renderScenario);
+  $('demo-state').addEventListener('change', paint);
+  $('demo-edge').addEventListener('change', paint);
+  $('keyboard').addEventListener('click', () => (waiting ? $('keep') : controls.top).focus());
+  $('first-frame').addEventListener('pointerdown', event => {
+    if ($('app').contains(document.activeElement)) event.preventDefault();
+  });
+  $('first-frame').addEventListener('click', () => {
+    const restore = $('app').contains(document.activeElement) ? document.activeElement : $('keep');
+    $('scenario').value = 'original';
+    renderScenario();
+    restore.focus();
+  });
+  $('keep').addEventListener('change', clearFeedback);
+  $('clear').addEventListener('click', () => {
+    resetInsets();
+    useLiveState();
+    paint();
+    showFeedback('演示结果 · 四边已归零，保留复选框保持原值。');
+  });
+  $('skip').addEventListener('click', () => {
+    showFeedback(waiting ? '演示去向 · 跳过设置，首张有效帧到达后走自动检测。' : '演示去向 · 忽略手动边界，使用已显示的首帧走自动检测。');
+  });
+  $('begin').addEventListener('click', () => {
+    const hasInsets = Object.values(values).some(Boolean);
+    const output = !hasInsets ? '四边为零，走自动检测。' :
+      $('keep').checked ? '应用当前四边。成品从首帧保留固定区域一次。' : '应用当前四边。成品只保留活动区域。';
+    showFeedback('演示去向 · ' + output);
+  });
+  $('back').addEventListener('click', () => showFeedback('演示去向 · 放弃本次框选，返回选窗。'));
+  new ResizeObserver(fitImage).observe(stage);
+  renderScenario();
+</script>
+</body>
+</html>

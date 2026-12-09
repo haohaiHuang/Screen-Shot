@@ -293,6 +293,69 @@ func runCaptureSessionTests() async {
     let verticalLetterbox = InsetCanvasGeometry(
         imageSize: CGSize(width: 840, height: 784), in: CGSize(width: 420, height: 500))
     check(verticalLetterbox.imageRect == CGRect(x: 0, y: 54, width: 420, height: 392), "纵向留白居中布置活动图像")
+    var selection = InsetSelection()
+    selection.set(40, for: .bottom, width: 840, height: 784)
+    selection.set(32, for: .right, width: 840, height: 784)
+    selection.set(900, for: .top, width: 840, height: 784)
+    selection.set(900, for: .left, width: 840, height: 784)
+    check(
+        selection[.top] == 724 && selection[.bottom] == 40 && selection[.left] == 788 && selection[.right] == 32,
+        "四边统一限制保留宽高各 20 源像素，对边保持不变"
+    )
+    for edge in InsetEdge.allCases {
+        let handle = letterboxed.handleRect(for: edge, selection: selection)
+        check(
+            letterboxed.hitEdge(at: CGPoint(x: handle.midX, y: handle.midY), selection: selection) == edge,
+            "\(edge)相对边在 2× 最小活动区仍有独立把手命中"
+        )
+    }
+    for edge in InsetEdge.allCases {
+        selection.set(-60, for: edge, width: 840, height: 784)
+        check(selection[edge] == 0, "\(edge)超出源图夹至零")
+    }
+    check(
+        letterboxed.hitEdge(at: CGPoint(x: 66, y: 196), selection: selection) == nil,
+        "2× 图像外留白不参与最近边命中"
+    )
+    check(
+        letterboxed.hitEdge(at: CGPoint(x: 300, y: 24), selection: selection) == .top
+            && letterboxed.hitEdge(at: CGPoint(x: 300, y: 24.5), selection: selection) == nil
+            && letterboxed.hitEdge(at: CGPoint(x: 100, y: 10), selection: selection) == .top,
+        "24 pt 命中距离包含端点，顶边和左边等距时优先顶边"
+    )
+    check(
+        letterboxed.hitEdge(at: CGPoint(x: 510, y: 270), selection: selection) == .right
+            && letterboxed.hitEdge(at: CGPoint(x: 300, y: 392), selection: selection) == .bottom
+            && letterboxed.hitEdge(at: CGPoint(x: 510.01, y: 270), selection: selection) == nil,
+        "图像右边线与底边线自身可命中，外侧留白不可命中"
+    )
+    let wideCanvas = InsetCanvasGeometry(
+        imageSize: CGSize(width: 544, height: 260), in: CGSize(width: 544, height: 260)
+    )
+    var overlapping = InsetSelection()
+    overlapping.set(101, for: .top, width: 544, height: 260)
+    overlapping.set(332, for: .right, width: 544, height: 260)
+    let rightHandle = wideCanvas.handleRect(for: .right, selection: overlapping)
+    let intersection = CGPoint(x: rightHandle.midX, y: rightHandle.midY)
+    check(
+        wideCanvas.hitEdge(at: intersection, selection: overlapping) == .top
+            && wideCanvas.hitEdge(at: intersection, selection: overlapping, preferredHandle: .right) == .right,
+        "重叠把手优先命中显示在前的键盘焦点边"
+    )
+    for (edge, translation) in [
+        (InsetEdge.top, CGSize(width: 5, height: 11.25)),
+        (.right, CGSize(width: -11.25, height: 5)),
+        (.bottom, CGSize(width: 5, height: -11.25)),
+        (.left, CGSize(width: 11.25, height: 5))
+    ] {
+        let delta = letterboxed.sourceInsetDelta(translation, edge: edge)
+        selection.set(delta, for: edge, width: 840, height: 784)
+        check(selection[edge] == 23, "\(edge)在 2× 按正确轴和方向换算位移并四舍五入")
+    }
+    check(
+        letterboxed.sourceInsetDelta(.zero, edge: .top) == 0,
+        "按在把手或命中带上时零位移保持原来的源像素边界"
+    )
     let first = crop(tall, offset: 0, height: 600)
     let second = crop(tall, offset: 55, height: 600)
     let third = crop(tall, offset: 110, height: 600)

@@ -79,10 +79,35 @@ package enum UITokens {
     }
 
     enum Canvas {
-        static let insetLabelSpacing: CGFloat = 20
+        static let previewClearance: CGFloat = 6
+        static let hitSurface = Color.clear
+        static let readoutSpacing: CGFloat = 8
+        static let readoutLabelGap: CGFloat = 4
+        static let readoutPadding: CGFloat = 7
+        static let readoutWidth: CGFloat = 80
+        static let readoutHeight: CGFloat = 24
+        static let minimumReadoutScale: CGFloat = 0.8
+        static let cornerRadius: CGFloat = 6
+        static let readoutSurface = Color.primary.opacity(0.045)
+        static let readoutBorder = Color.primary.opacity(0.15)
+        static let activeReadout = Color.accentColor.opacity(0.14)
         static let grabDistance: CGFloat = 24
         static let mask = Color.blue.opacity(0.25)
         static let boundaryWidth: CGFloat = 2
+        static let activeBoundaryWidth: CGFloat = 3
+        static let dragBoundaryWidth: CGFloat = 4
+        static let focusWidth: CGFloat = 2
+        static let focusOutset: CGFloat = 3
+        static let outlineWidth: CGFloat = 1
+        static let hoverOutlineWidth: CGFloat = 2
+        static let handleLeadingFraction: CGFloat = 0.39
+        static let handleLong: CGFloat = 24
+        static let handleShort: CGFloat = 10
+        static let handleInk = Color(red: 0.10, green: 0.14, blue: 0.19)
+        static let dragHandle = Color.accentColor.mix(with: .black, by: 0.40)
+        static let valueOffsetX: CGFloat = 54
+        static let valueOffsetY: CGFloat = 20
+        static let valueVerticalPadding: CGFloat = 4
         static let boundary: Color = .white
         static let boundaryShadow = Color.black.opacity(0.6)
         static let boundaryShadowRadius: CGFloat = 2
